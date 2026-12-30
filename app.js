@@ -28,6 +28,60 @@ const jour = d => d.toLocaleDateString('sv-SE');
 const plusJ = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fr = s => String(s).includes('-') ? String(s).split('-').reverse().join('/') : s;
 const tri = (a, b) => String(a).localeCompare(String(b), 'fr');
+const normDepartement = s => norm(s).replace(/[^a-z0-9]/g, '');
+const DEPARTEMENTS = [
+  ['01', 'Ain'], ['02', 'Aisne'], ['03', 'Allier'], ['04', 'Alpes-de-Haute-Provence'],
+  ['05', 'Hautes-Alpes'], ['06', 'Alpes-Maritimes'], ['07', 'Ardèche'], ['08', 'Ardennes'],
+  ['09', 'Ariège'], ['10', 'Aube'], ['11', 'Aude'], ['12', 'Aveyron'],
+  ['13', 'Bouches-du-Rhône'], ['14', 'Calvados'], ['15', 'Cantal'], ['16', 'Charente'],
+  ['17', 'Charente-Maritime'], ['18', 'Cher'], ['19', 'Corrèze'], ['2A', 'Corse-du-Sud'],
+  ['2B', 'Haute-Corse'], ['21', 'Côte-d’Or'], ['22', 'Côtes-d’Armor'], ['23', 'Creuse'],
+  ['24', 'Dordogne'], ['25', 'Doubs'], ['26', 'Drôme'], ['27', 'Eure'], ['28', 'Eure-et-Loir'],
+  ['29', 'Finistère'], ['30', 'Gard'], ['31', 'Haute-Garonne'], ['32', 'Gers'],
+  ['33', 'Gironde'], ['34', 'Hérault'], ['35', 'Ille-et-Vilaine'], ['36', 'Indre'],
+  ['37', 'Indre-et-Loire'], ['38', 'Isère'], ['39', 'Jura'], ['40', 'Landes'],
+  ['41', 'Loir-et-Cher'], ['42', 'Loire'], ['43', 'Haute-Loire'], ['44', 'Loire-Atlantique'],
+  ['45', 'Loiret'], ['46', 'Lot'], ['47', 'Lot-et-Garonne'], ['48', 'Lozère'],
+  ['49', 'Maine-et-Loire'], ['50', 'Manche'], ['51', 'Marne'], ['52', 'Haute-Marne'],
+  ['53', 'Mayenne'], ['54', 'Meurthe-et-Moselle'], ['55', 'Meuse'], ['56', 'Morbihan'],
+  ['57', 'Moselle'], ['58', 'Nièvre'], ['59', 'Nord'], ['60', 'Oise'], ['61', 'Orne'],
+  ['62', 'Pas-de-Calais'], ['63', 'Puy-de-Dôme'], ['64', 'Pyrénées-Atlantiques'],
+  ['65', 'Hautes-Pyrénées'], ['66', 'Pyrénées-Orientales'], ['67', 'Bas-Rhin'],
+  ['68', 'Haut-Rhin'], ['69', 'Rhône'], ['70', 'Haute-Saône'], ['71', 'Saône-et-Loire'],
+  ['72', 'Sarthe'], ['73', 'Savoie'], ['74', 'Haute-Savoie'], ['75', 'Paris'],
+  ['76', 'Seine-Maritime'], ['77', 'Seine-et-Marne'], ['78', 'Yvelines'], ['79', 'Deux-Sèvres'],
+  ['80', 'Somme'], ['81', 'Tarn'], ['82', 'Tarn-et-Garonne'], ['83', 'Var'], ['84', 'Vaucluse'],
+  ['85', 'Vendée'], ['86', 'Vienne'], ['87', 'Haute-Vienne'], ['88', 'Vosges'], ['89', 'Yonne'],
+  ['90', 'Territoire de Belfort'], ['91', 'Essonne'], ['92', 'Hauts-de-Seine'],
+  ['93', 'Seine-Saint-Denis'], ['94', 'Val-de-Marne'], ['95', 'Val-d’Oise'],
+  ['971', 'Guadeloupe'], ['972', 'Martinique'], ['973', 'Guyane'], ['974', 'La Réunion'],
+  ['976', 'Mayotte']
+];
+const departementParCode = new Map(DEPARTEMENTS);
+const departementParNom = new Map(DEPARTEMENTS.map(([code, nom]) => [normDepartement(nom), [code, nom]]));
+function departementCanonique(valeur) {
+  const texte = String(valeur || '').trim();
+  if (!texte) return '';
+  const avecCode = texte.match(/^(.*?)\s*\((2A|2B|\d{2,3})\)$/i);
+  const code = avecCode ? avecCode[2].toUpperCase() : texte.toUpperCase();
+  const nom = avecCode ? avecCode[1].trim() : '';
+  if (departementParCode.has(code)) {
+    const canonique = departementParCode.get(code);
+    return !avecCode || normDepartement(nom) === normDepartement(canonique) ? canonique : '';
+  }
+  const departement = departementParNom.get(normDepartement(nom || texte));
+  return departement ? departement[1] : '';
+}
+function departementAffiche(valeur) {
+  const texte = String(valeur || '').trim();
+  const canonique = departementCanonique(texte);
+  if (!canonique) return texte;
+  const [code] = departementParNom.get(normDepartement(canonique));
+  return `${canonique} (${code})`;
+}
+function departementValeur(valeur) {
+  return departementCanonique(valeur);
+}
 
 function suggestions(input, sourceId) {
   const conteneur = el('div', { class: 'champ-liste' });
@@ -58,15 +112,16 @@ function suggestions(input, sourceId) {
   const dessiner = () => {
     const source = $(sourceId);
     const filtre = norm(input.value.trim());
-    valeurs = source ? [...source.options].map(option => option.value)
-      .filter((valeur, index, tout) => valeur && tout.indexOf(valeur) === index
-        && (!filtre || norm(valeur).includes(filtre))).slice(0, 20) : [];
+    valeurs = source ? [...source.options].map(option => ({ value: option.value, label: option.label || option.value }))
+      .filter((option, index, tout) => option.value && tout.findIndex(item => item.value === option.value) === index
+        && (!filtre || norm(option.label).includes(filtre) || norm(option.value).includes(filtre)))
+      .slice(0, sourceId === 'dlDeps' ? 110 : 20) : [];
     actif = -1;
     liste.replaceChildren(...valeurs.map((valeur, index) => el('button', {
       type: 'button', role: 'option', id: liste.id + '-' + index, 'aria-selected': 'false',
-      textContent: valeur,
+      textContent: valeur.label,
       onmousedown: e => e.preventDefault(),
-      onclick: () => choisir(valeur)
+      onclick: () => choisir(valeur.value)
     })));
     const cadre = input.closest('dialog').getBoundingClientRect();
     const champ = input.getBoundingClientRect();
@@ -341,7 +396,7 @@ function selecteurLieu(zone, saisie, champsGeo) {
           if (demande !== demandeAdresse) return;
           const adresse = resultat.address || {};
           const region = adresse.state || adresse.region || '';
-          const departement = adresse.county || adresse.state_district || '';
+          const departement = departementAffiche(adresse.county || adresse.state_district || '');
           if (champsGeo.region) champsGeo.region.value = region;
           if (champsGeo.departement) champsGeo.departement.value = departement;
           if (!region || !departement) toast('Point placé, mais région ou département introuvable. Vérifie les champs.', true);
@@ -421,7 +476,8 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
     const champ = c.type === 'textarea'
         ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required, value: c.value || '' })
         : el('input', { name: c.name, type: c.type || 'text', required: c.required, min: c.min, max: c.max,
-            maxlength: c.maxlength, value: c.type === 'checkbox' ? null : (c.value || '') });
+            maxlength: c.maxlength, value: c.type === 'checkbox' ? null
+              : c.name === 'departement' ? departementAffiche(c.value) : (c.value || '') });
     if (c.onChange) changements.push(() => champ.addEventListener('input', () => c.onChange(form, champ)));
     if (c.type === 'checkbox') {
       return el('label', { class: 'case' }, champ, c.label,
@@ -459,7 +515,11 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
           d[c.name] = champsPhotos[c.name].valeur();
         } else {
           const f = form.elements[c.name];
-          d[c.name] = c.type === 'checkbox' ? f.checked : f.value;
+          if (c.name === 'departement' && f.value.trim() && !departementCanonique(f.value)) {
+            throw new Error('Choisis un département dans la liste proposée.');
+          }
+          d[c.name] = c.type === 'checkbox' ? f.checked
+            : c.name === 'departement' ? departementValeur(f.value) : f.value;
         }
       });
       await valider(d);
@@ -586,7 +646,7 @@ function ajouter() {
         }
         const topo = uniques[0];
         form.elements.region.value = topo.region || '';
-        form.elements.departement.value = topo.departement || '';
+        form.elements.departement.value = departementAffiche(topo.departement);
         if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition(topo.position);
         topoAutoRempli = true;
       } },
@@ -669,7 +729,7 @@ function bloc(exs) {
 function filtres() {
   const q = norm($('q').value);
   return topos
-    .filter(t => norm([t.titre, t.region, t.departement, t.proprietaire].join(' ')).includes(q))
+    .filter(t => norm([t.titre, t.region, departementAffiche(t.departement), t.proprietaire].join(' ')).includes(q))
     .filter(t => !$('fDispo').checked || t.disponible)
     .filter(t => !$('fMes').checked || t.estProprietaire || t.empruntParMoi || t.maPosition);
 }
@@ -692,7 +752,7 @@ function afficherListe() {
   $('liste').replaceChildren(...Object.keys(R).sort(tri).map(reg =>
     el('section', {}, el('h2', { textContent: reg }),
       Object.keys(R[reg]).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b)).map(dep =>
-        el('div', {}, el('h3', { textContent: dep || 'Région entière' }),
+        el('div', {}, el('h3', { textContent: dep ? departementAffiche(dep) : 'Région entière' }),
           Object.values(R[reg][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc))))));
   if (observateurPhotos) observateurPhotos.disconnect();
   const chargerImage = img => chargerPhoto(img.dataset.photoId).then(url => {
@@ -776,8 +836,10 @@ function centrer(t) {
 
 function remplirListes() {
   const uniques = champ => [...new Set(topos.map(t => t[champ]).filter(Boolean))].sort(tri);
-  [['dlTitres', 'titre'], ['dlRegions', 'region'], ['dlDeps', 'departement']].forEach(([id, champ]) =>
+  [['dlTitres', 'titre'], ['dlRegions', 'region']].forEach(([id, champ]) =>
     $(id).replaceChildren(...uniques(champ).map(v => el('option', { value: v }))));
+  $('dlDeps').replaceChildren(...DEPARTEMENTS.slice().sort((a, b) => tri(a[1], b[1]))
+    .map(([code, nom]) => el('option', { value: nom, label: `${nom} (${code})` })));
 }
 
 async function charger() {
