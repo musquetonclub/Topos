@@ -5,8 +5,9 @@ const OSM = '© OpenStreetMap';
 
 let token = localStorage.getItem('topos_token');
 let config = { dureeDefaut: 8, dureeMax: 30 };
-let admin = false, topos = [], vue = 'liste', sel = null, carte = null, calque = null;
+let admin = false, topos = [], vue = 'liste', sel = null, carte = null, calque = null, observateurPhotos = null;
 let prochainIdListe = 0;
+const cachePhotos = new Map();
 const $ = id => document.getElementById(id);
 
 // ---------- Outils ----------
@@ -107,6 +108,138 @@ function suggestions(input, sourceId) {
   input.addEventListener('blur', () => setTimeout(fermer, 120));
   conteneur.append(el('div', { class: 'champ-liste-saisie' }, input, fleche), liste);
   return conteneur;
+}
+
+async function lireFichierPhoto(fichier) {
+  let image;
+  let urlTemporaire = '';
+  try {
+    if (window.createImageBitmap) image = await createImageBitmap(fichier);
+    else {
+      urlTemporaire = URL.createObjectURL(fichier);
+      image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve({ width: element.naturalWidth, height: element.naturalHeight,
+          image: element, close: () => URL.revokeObjectURL(urlTemporaire) });
+        element.onerror = () => {
+          URL.revokeObjectURL(urlTemporaire);
+          reject(new Error('Impossible de lire cette image.'));
+        };
+        element.src = urlTemporaire;
+      });
+    }
+  } catch (e) { throw new Error('Impossible de lire cette image. Choisis une photo JPEG, PNG ou WebP.'); }
+  const echelle = Math.min(1, 1600 / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * echelle));
+  canvas.height = Math.max(1, Math.round(image.height * echelle));
+  const contexte = canvas.getContext('2d');
+  if (!contexte) {
+    image.close();
+    throw new Error('Impossible de préparer cette photo.');
+  }
+  contexte.drawImage(image.image || image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  let blob;
+  for (const qualite of [.82, .7, .58]) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', qualite));
+    if (blob && blob.size <= 1200000) break;
+  }
+  if (!blob || blob.size > 1200000) throw new Error('Cette photo reste trop volumineuse après compression.');
+  const data = await new Promise((resolve, reject) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => resolve(String(lecteur.result).split(',')[1]);
+    lecteur.onerror = () => reject(new Error('Impossible de préparer cette photo.'));
+    lecteur.readAsDataURL(blob);
+  });
+  return { data, mimeType: 'image/jpeg', name: fichier.name, previewUrl: URL.createObjectURL(blob) };
+}
+
+function chargerPhoto(id) {
+  if (!cachePhotos.has(id)) {
+    const promesse = api('photo', { photoId: id }).then(photo => {
+      const octets = Uint8Array.from(atob(photo.data), c => c.charCodeAt(0));
+      return URL.createObjectURL(new Blob([octets], { type: photo.mimeType }));
+    }).catch(e => {
+      cachePhotos.delete(id);
+      throw e;
+    });
+    cachePhotos.set(id, promesse);
+  }
+  return cachePhotos.get(id);
+}
+
+function champPhotos(valeurs) {
+  const photos = (valeurs || []).map(id => ({ id }));
+  const traitements = [];
+  const galerie = el('div', { class: 'photos-editeur' });
+  const camera = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true,
+    'aria-label': 'Prendre une photo de cet exemplaire' });
+  const importer = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const dessiner = () => {
+    galerie.replaceChildren(...photos.map((photo, index) => {
+      const apercu = el('div', { class: 'photo-apercu' });
+      const img = el('img', { alt: 'Photo ' + (index + 1) });
+      if (photo.previewUrl) img.src = photo.previewUrl;
+      else chargerPhoto(photo.id).then(url => { if (img.isConnected) img.src = url; })
+        .catch(() => { if (apercu.isConnected) apercu.append(el('span', { class: 'photo-erreur', textContent: 'Aperçu indisponible' })); });
+      apercu.append(img,
+        el('label', { class: 'photo-principale' },
+          el('input', { type: 'radio', name: 'photoPrincipale', checked: index === 0,
+            onchange: () => { photos.unshift(photos.splice(index, 1)[0]); dessiner(); } }),
+          'Principale'),
+        el('button', { type: 'button', class: 'btn petit sec danger', textContent: 'Supprimer',
+          onclick: () => {
+            const retiree = photos.splice(index, 1)[0];
+            if (retiree.previewUrl) URL.revokeObjectURL(retiree.previewUrl);
+            dessiner();
+          } }));
+      return apercu;
+    }));
+  };
+  let selectionEnCours = 0;
+  const ajouterFichiers = async fichiers => {
+    const selection = [...fichiers];
+    if (photos.length + selectionEnCours + selection.length > 4) return toast('Tu peux ajouter au maximum 4 photos.', true);
+    selectionEnCours += selection.length;
+    const traitement = Promise.all(selection.map(lireFichierPhoto)).then(nouvelles => {
+      photos.push(...nouvelles);
+      dessiner();
+    }).catch(e => {
+      toast(e.message, true);
+      throw e;
+    }).finally(() => {
+      selectionEnCours -= selection.length;
+    });
+    traitements.push(traitement);
+    traitement.then(() => traitements.splice(traitements.indexOf(traitement), 1),
+      () => traitements.splice(traitements.indexOf(traitement), 1));
+    try {
+      await traitement;
+    } catch (e) {
+      return;
+    }
+  };
+  camera.addEventListener('change', () => { ajouterFichiers(camera.files); camera.value = ''; });
+  importer.addEventListener('change', () => { ajouterFichiers(importer.files); importer.value = ''; });
+  const conteneur = el('div', { class: 'photos-champ' },
+    el('div', { class: 'photos-actions' },
+      el('button', { type: 'button', class: 'btn petit sec', textContent: 'Prendre une photo', onclick: () => camera.click() }),
+      el('button', { type: 'button', class: 'btn petit sec', textContent: 'Importer des photos', onclick: () => importer.click() })),
+    camera, importer, galerie);
+  dessiner();
+  return {
+    element: conteneur,
+    attendre: async () => {
+      const resultats = await Promise.allSettled(traitements);
+      const echec = resultats.find(resultat => resultat.status === 'rejected');
+      if (echec) throw echec.reason;
+    },
+    liberer: () => photos.forEach(photo => { if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl); }),
+    valeur: () => photos.map(photo => photo.id || {
+      data: photo.data, mimeType: photo.mimeType, name: photo.name
+    })
+  };
 }
 
 function toast(msg, erreur) {
@@ -247,6 +380,7 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
   const apres = [];
   const changements = [];
   const selecteursLieu = {};
+  const champsPhotos = {};
   const rendu = champs.map(c => {
     if (c.type === 'section') {
       return el('h3', { class: 'form-section', textContent: c.label });
@@ -261,6 +395,14 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
         });
       });
       return el('div', { class: 'lieu' }, el('span', { textContent: c.label }), zone, saisie);
+    }
+    if (c.type === 'photos') {
+      const controle = champPhotos(c.value);
+      champsPhotos[c.name] = controle;
+      return el('div', { class: 'form-field' },
+        el('span', { class: 'libelle-champ', textContent: c.label }),
+        el('p', { class: 'meta', textContent: 'Jusqu’à 4 photos. La première est affichée dans la liste.' }),
+        controle.element);
     }
     const champ = c.type === 'textarea'
         ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required, value: c.value || '' })
@@ -285,14 +427,21 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       el('button', { type: 'button', class: 'btn sec', textContent: 'Annuler', onclick: () => dlg.close() }),
       el('button', { class: 'btn', textContent: libelle })));
   form.selecteursLieu = selecteursLieu;
+  dlg.addEventListener('close', () => Object.values(champsPhotos).forEach(champ => champ.liberer()), { once: true });
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const lieux = Object.values(selecteursLieu);
     if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
+    try {
+      await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
+    } catch (err) {
+      return toast(err.message, true);
+    }
     const d = {};
     champs.forEach(c => {
       const f = form.elements[c.name];
-      d[c.name] = c.type === 'checkbox' ? f.checked : f.value;
+      d[c.name] = c.type === 'checkbox' ? f.checked
+        : c.type === 'photos' ? champsPhotos[c.name].valeur() : f.value;
     });
     dlg.close();
     agir(() => valider(d), ok);
@@ -338,7 +487,8 @@ function modifier(t) {
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', value: t.datePublication, maxlength: 10 },
-    { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, maxlength: 300 }
+    { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, maxlength: 300 },
+    { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos', value: t.photos }
   ];
   formulaire('Modifier « ' + t.titre + ' »', champs,
     d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La région et le département sont mis à jour pour toutes les copies de ce topo.', 'Enregistrer',
@@ -362,6 +512,23 @@ function supprimer(t) {
 
 function rendre(t) {
   if (confirm('Marquer « ' + t.titre + ' » comme rendu ?')) agir(() => api('rendre', { id: t.id }), 'Topo rendu.');
+}
+
+function ouvrirGaleriePhotos(t) {
+  const dlg = $('dlg');
+  const galerie = el('div', { class: 'photos-galerie' }, ...t.photos.map((id, index) => {
+    const figure = el('figure', {}, el('img', {
+      alt: index === 0 ? 'Photo principale de ' + t.titre : 'Photo ' + (index + 1)
+    }));
+    chargerPhoto(id).then(url => { if (figure.isConnected) figure.querySelector('img').src = url; })
+      .catch(() => { if (figure.isConnected) figure.append(el('figcaption', { textContent: 'Photo indisponible' })); });
+    if (index === 0) figure.append(el('figcaption', { textContent: 'Photo principale' }));
+    return figure;
+  }));
+  dlg.replaceChildren(el('h2', { textContent: 'Photos — ' + t.titre }), galerie,
+    el('div', { class: 'actions' },
+      el('button', { type: 'button', class: 'btn', textContent: 'Fermer', onclick: () => dlg.close() })));
+  dlg.showModal();
 }
 
 function ajouter() {
@@ -401,7 +568,8 @@ function ajouter() {
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition (ex : 3e édition)', maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', maxlength: 10 },
-    { name: 'notes', label: 'Notes (état, pages manquantes…)', type: 'textarea', maxlength: 300 }
+    { name: 'notes', label: 'Notes (état, pages manquantes…)', type: 'textarea', maxlength: 300 },
+    { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos' }
   ];
   if (admin) champs.push({ name: 'pourClub', label: 'Ce topo appartient au club', type: 'checkbox' });
   formulaire('Ajouter un topo', champs, d => api('ajouter', d), 'Topo ajouté.', 'Ajouter',
@@ -441,6 +609,12 @@ function exemplaire(t) {
   const file = t.maPosition ? 'Tu es n°' + t.maPosition + ' dans la file d’attente.'
     : (t.nbReservations ? t.nbReservations + ' personne(s) en attente.' : '');
   return el('div', { class: 'ex ' + classe },
+    el('div', { class: 'photo-principale-liste' },
+      t.photos && t.photos[0]
+        ? [el('img', { 'data-photo-id': t.photos[0], alt: 'Photo principale de ' + t.titre, loading: 'lazy',
+            onclick: e => { e.stopPropagation(); ouvrirGaleriePhotos(t); } }),
+          el('span', { class: 'photo-etat', textContent: 'Chargement de la photo…' })]
+        : el('img', { src: 'img/logo-bleu.svg', class: 'photo-defaut', alt: 'Logo Musqueton Club' })),
     el('p', { class: 'meta', textContent: 'Propriétaire : ' + t.proprietaire + (infos ? ', ' + infos : '') }),
     t.notes && el('p', { class: 'notes', textContent: t.notes }),
     el('p', { class: 'etat', textContent: etat }),
@@ -474,6 +648,7 @@ function filtres() {
 function afficherListe() {
   const liste = filtres();
   if (!liste.length) {
+    if (observateurPhotos) observateurPhotos.disconnect();
     $('liste').replaceChildren(el('p', { class: 'doux', textContent: topos.length
       ? 'Aucun topo ne correspond à ta recherche.'
       : 'Aucun topo pour l’instant. Ajoute le premier avec « Ajouter un topo ».' }));
@@ -490,6 +665,25 @@ function afficherListe() {
       Object.keys(R[reg]).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b)).map(dep =>
         el('div', {}, el('h3', { textContent: dep || 'Région entière' }),
           Object.values(R[reg][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc))))));
+  if (observateurPhotos) observateurPhotos.disconnect();
+  const chargerImage = img => chargerPhoto(img.dataset.photoId).then(url => {
+    if (!img.isConnected) return;
+    img.src = url;
+    img.nextElementSibling.remove();
+  }).catch(() => {
+    if (img.isConnected) img.nextElementSibling.textContent = 'Photo indisponible';
+  });
+  if (!window.IntersectionObserver) {
+    $('liste').querySelectorAll('[data-photo-id]').forEach(chargerImage);
+    return;
+  }
+  observateurPhotos = new IntersectionObserver(entrees => entrees.forEach(entree => {
+    if (!entree.isIntersecting) return;
+    const img = entree.target;
+    observateurPhotos.unobserve(img);
+    chargerImage(img);
+  }), { root: $('colListe'), rootMargin: '150px' });
+  $('liste').querySelectorAll('[data-photo-id]').forEach(img => observateurPhotos.observe(img));
 }
 
 // ---------- Carte générale ----------
