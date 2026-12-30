@@ -454,9 +454,12 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
       const d = {};
       champs.forEach(c => {
-        const f = form.elements[c.name];
-        d[c.name] = c.type === 'checkbox' ? f.checked
-          : c.type === 'photos' ? champsPhotos[c.name].valeur() : f.value;
+        if (c.type === 'photos') {
+          d[c.name] = champsPhotos[c.name].valeur();
+        } else {
+          const f = form.elements[c.name];
+          d[c.name] = c.type === 'checkbox' ? f.checked : f.value;
+        }
       });
       await valider(d);
       dlg.close();
