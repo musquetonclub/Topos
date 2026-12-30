@@ -9,6 +9,29 @@ let admin = false, topos = [], vue = 'liste', sel = null, carte = null, calque =
 let prochainIdListe = 0;
 const cachePhotos = new Map();
 const $ = id => document.getElementById(id);
+const ICONES_BOUTONS = [
+  ['Annuler ma réservation', 'M4 4l16 16M20 4L4 20'],
+  ['Marquer comme rendu', 'M12 22a10 10 0 1 0-7.1-3M4 4v5h5m-1 3 3 3 5-6'],
+  ['Emprunter', 'M5 8h14l-1.5 12h-11L5 8Zm4 0a3 3 0 0 1 6 0'],
+  ['Réserver', 'M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Zm3 8 2 2 4-4'],
+  ['Prolonger', 'M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3 2'],
+  ['Modifier', 'm4 16-.8 4 4-.8L19 7.4 15.6 4 4 16Zm9.8-10.2 3.4 3.4'],
+  ['Supprimer', 'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5'],
+  ['Retirer', 'M5 12h14'],
+  ['Contacter', 'M3 5h18v14H3zM3 6l9 7 9-7'],
+  ['Envoyer le message', 'M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13'],
+  ['Enregistrer', 'm5 12 4 4L19 6'],
+  ['Valider', 'm5 12 4 4L19 6'],
+  ['Ajouter un topo', 'M12 5v14m-7-7h14'],
+  ['Ajouter', 'M12 5v14m-7-7h14'],
+  ['Prendre une photo', 'M3 8h4l2-3h6l2 3h4v12H3zM12 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+  ['Importer des photos', 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M9 8h.01'],
+  ['Fermer', 'M5 5l14 14M19 5 5 19'],
+  ['Annuler', 'M5 5l14 14M19 5 5 19'],
+  ['Déconnexion', 'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'],
+  ['Se connecter', 'M14 8l4 4-4 4m4-4H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'],
+  ['Nommer admin', 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m9-1v6m-3-3h6']
+];
 
 // ---------- Outils ----------
 function el(tag, props = {}, ...enfants) {
@@ -21,6 +44,19 @@ function el(tag, props = {}, ...enfants) {
     else e.setAttribute(k, v === true ? '' : v);
   }
   e.append(...enfants.flat().filter(Boolean));
+  if (tag === 'button' && e.classList.contains('btn') && typeof props.textContent === 'string') {
+    const icone = ICONES_BOUTONS.find(([libelle]) => props.textContent.startsWith(libelle));
+    if (icone) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'btn-icone');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      svg.innerHTML = `<path d="${icone[1]}"/>`;
+      e.append(svg);
+      if (icone[0] === 'Marquer comme rendu') e.classList.add('positif');
+    }
+  }
   return e;
 }
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
