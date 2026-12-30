@@ -252,18 +252,28 @@ function toast(msg, erreur) {
 
 // ---------- API ----------
 async function api(action, data = {}) {
-  const r = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, token, ...data })
-  });
-  const j = await r.json();
-  if (!j.success && j.error === 'SESSION_EXPIREE') {
-    deconnecter('Ta session a expiré, reconnecte-toi.');
-    throw new Error('SESSION_EXPIREE');
+  const controleur = new AbortController();
+  const minuteur = setTimeout(() => controleur.abort(), 90000);
+  try {
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, token, ...data }),
+      signal: controleur.signal
+    });
+    const j = await r.json();
+    if (!j.success && j.error === 'SESSION_EXPIREE') {
+      deconnecter('Ta session a expiré, reconnecte-toi.');
+      throw new Error('SESSION_EXPIREE');
+    }
+    if (!j.success) throw new Error(j.error || 'Erreur inconnue.');
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Le serveur ne répond pas. Réessaie dans un instant.');
+    throw e;
+  } finally {
+    clearTimeout(minuteur);
   }
-  if (!j.success) throw new Error(j.error || 'Erreur inconnue.');
-  return j;
 }
 
 async function agir(fn, ok) {
@@ -320,10 +330,12 @@ function selecteurLieu(zone, saisie, champsGeo) {
     adresseEnAttente = new Promise(resolve => {
       terminerAdresse = resolve;
       minuteurAdresse = setTimeout(async () => {
+        const controleur = new AbortController();
+        const delai = setTimeout(() => controleur.abort(), 12000);
         try {
           const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=10&accept-language=fr&lat=' +
             encodeURIComponent(p.lat) + '&lon=' + encodeURIComponent(p.lng);
-          const reponse = await fetch(url);
+          const reponse = await fetch(url, { signal: controleur.signal });
           if (!reponse.ok) throw new Error('Géolocalisation indisponible.');
           const resultat = await reponse.json();
           if (demande !== demandeAdresse) return;
@@ -334,8 +346,10 @@ function selecteurLieu(zone, saisie, champsGeo) {
           if (champsGeo.departement) champsGeo.departement.value = departement;
           if (!region || !departement) toast('Point placé, mais région ou département introuvable. Vérifie les champs.', true);
         } catch (e) {
-          if (demande === demandeAdresse) toast('Point placé, mais région et département non récupérés : ' + e.message, true);
+          if (demande === demandeAdresse) toast('Point placé, mais région et département non récupérés : ' +
+            (e.name === 'AbortError' ? 'délai de géolocalisation dépassé.' : e.message), true);
         } finally {
+          clearTimeout(delai);
           if (demande === demandeAdresse) {
             terminerAdresse = null;
             resolve();
@@ -419,32 +433,43 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       el('span', {}, c.label, c.required && el('span', { class: 'obligatoire', textContent: '*', 'aria-hidden': 'true' })));
     return el('div', { class: 'form-field' }, etiquette, c.list ? suggestions(champ, c.list) : champ);
   });
+  const enregistrer = el('button', { type: 'submit', class: 'btn', textContent: libelle });
   const form = el('form', {},
     el('h2', { textContent: titre }),
     aide && el('p', { class: 'doux', textContent: aide }),
     rendu,
     el('div', { class: 'actions' },
       el('button', { type: 'button', class: 'btn sec', textContent: 'Annuler', onclick: () => dlg.close() }),
-      el('button', { class: 'btn', textContent: libelle })));
+      enregistrer));
   form.selecteursLieu = selecteursLieu;
   dlg.addEventListener('close', () => Object.values(champsPhotos).forEach(champ => champ.liberer()), { once: true });
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const lieux = Object.values(selecteursLieu);
-    if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
+    if (enregistrer.disabled) return;
+    enregistrer.disabled = true;
+    enregistrer.textContent = 'Enregistrement…';
     try {
+      const lieux = Object.values(selecteursLieu);
+      if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
       await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
+      const d = {};
+      champs.forEach(c => {
+        const f = form.elements[c.name];
+        d[c.name] = c.type === 'checkbox' ? f.checked
+          : c.type === 'photos' ? champsPhotos[c.name].valeur() : f.value;
+      });
+      await valider(d);
+      dlg.close();
+      if (ok) toast(ok);
+      await charger();
     } catch (err) {
-      return toast(err.message, true);
+      if (err.message !== 'SESSION_EXPIREE') toast(err.message || 'Enregistrement impossible.', true);
+    } finally {
+      if (dlg.open) {
+        enregistrer.disabled = false;
+        enregistrer.textContent = libelle;
+      }
     }
-    const d = {};
-    champs.forEach(c => {
-      const f = form.elements[c.name];
-      d[c.name] = c.type === 'checkbox' ? f.checked
-        : c.type === 'photos' ? champsPhotos[c.name].valeur() : f.value;
-    });
-    dlg.close();
-    agir(() => valider(d), ok);
   });
   dlg.replaceChildren(form);
   dlg.showModal();
