@@ -28,6 +28,18 @@ const jour = d => d.toLocaleDateString('sv-SE');
 const plusJ = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fr = s => String(s).includes('-') ? String(s).split('-').reverse().join('/') : s;
 const tri = (a, b) => String(a).localeCompare(String(b), 'fr');
+const normRegion = s => norm(s).replace(/[^a-z0-9]/g, '');
+const REGIONS = [
+  'Auvergne-Rhône-Alpes', 'Bourgogne-Franche-Comté', 'Bretagne', 'Centre-Val de Loire',
+  'Corse', 'Grand Est', 'Hauts-de-France', 'Normandie', 'Nouvelle-Aquitaine', 'Occitanie',
+  'Pays de la Loire', 'Provence-Alpes-Côte d’Azur', 'Île-de-France', 'Guadeloupe',
+  'Martinique', 'Guyane', 'La Réunion', 'Mayotte'
+];
+const regionParNom = new Map(REGIONS.map(region => [normRegion(region), region]));
+function regionCanonique(valeur) {
+  const texte = String(valeur || '').trim();
+  return texte ? regionParNom.get(normRegion(texte)) || '' : '';
+}
 const normDepartement = s => norm(s).replace(/[^a-z0-9]/g, '');
 const DEPARTEMENTS = [
   ['01', 'Ain'], ['02', 'Aisne'], ['03', 'Allier'], ['04', 'Alpes-de-Haute-Provence'],
@@ -395,7 +407,7 @@ function selecteurLieu(zone, saisie, champsGeo) {
           const resultat = await reponse.json();
           if (demande !== demandeAdresse) return;
           const adresse = resultat.address || {};
-          const region = adresse.state || adresse.region || '';
+          const region = regionCanonique(adresse.state || adresse.region || '');
           const departement = departementAffiche(adresse.county || adresse.state_district || '');
           if (champsGeo.region) champsGeo.region.value = region;
           if (champsGeo.departement) champsGeo.departement.value = departement;
@@ -477,7 +489,8 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
         ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required, value: c.value || '' })
         : el('input', { name: c.name, type: c.type || 'text', required: c.required, min: c.min, max: c.max,
             maxlength: c.maxlength, value: c.type === 'checkbox' ? null
-              : c.name === 'departement' ? departementAffiche(c.value) : (c.value || '') });
+              : c.name === 'departement' ? departementAffiche(c.value)
+                : c.name === 'region' ? regionCanonique(c.value) || (c.value || '') : (c.value || '') });
     if (c.onChange) changements.push(() => champ.addEventListener('input', () => c.onChange(form, champ)));
     if (c.type === 'checkbox') {
       return el('label', { class: 'case' }, champ, c.label,
@@ -515,11 +528,15 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
           d[c.name] = champsPhotos[c.name].valeur();
         } else {
           const f = form.elements[c.name];
+          if (c.name === 'region' && f.value.trim() && !regionCanonique(f.value)) {
+            throw new Error('Choisis une région dans la liste proposée.');
+          }
           if (c.name === 'departement' && f.value.trim() && !departementCanonique(f.value)) {
             throw new Error('Choisis un département dans la liste proposée.');
           }
           d[c.name] = c.type === 'checkbox' ? f.checked
-            : c.name === 'departement' ? departementValeur(f.value) : f.value;
+            : c.name === 'region' ? regionCanonique(f.value)
+              : c.name === 'departement' ? departementValeur(f.value) : f.value;
         }
       });
       await valider(d);
@@ -836,8 +853,9 @@ function centrer(t) {
 
 function remplirListes() {
   const uniques = champ => [...new Set(topos.map(t => t[champ]).filter(Boolean))].sort(tri);
-  [['dlTitres', 'titre'], ['dlRegions', 'region']].forEach(([id, champ]) =>
+  [['dlTitres', 'titre']].forEach(([id, champ]) =>
     $(id).replaceChildren(...uniques(champ).map(v => el('option', { value: v }))));
+  $('dlRegions').replaceChildren(...REGIONS.slice().sort(tri).map(region => el('option', { value: region })));
   $('dlDeps').replaceChildren(...DEPARTEMENTS.slice().sort((a, b) => tri(a[1], b[1]))
     .map(([code, nom]) => el('option', { value: nom, label: `${nom} (${code})` })));
 }
