@@ -599,8 +599,8 @@ function modifier(t) {
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos', value: t.photos }
   ];
   formulaire('Modifier « ' + t.titre + ' »', champs,
-    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La région et le département sont mis à jour pour toutes les copies de ce topo.', 'Enregistrer',
-    'La région, le département et le point sont partagés par toutes les copies de ce topo.');
+    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La région et le département sont mis à jour pour tous les exemplaires de ce topo.', 'Enregistrer',
+    'La région, le département et le point sont partagés par tous les exemplaires de ce topo.');
 }
 
 function retirer(t) {

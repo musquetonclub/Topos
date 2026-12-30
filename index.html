@@ -34,8 +34,10 @@
 <div id="app" hidden>
   <div class="barre">
     <input id="q" type="search" placeholder="Titre, région, propriétaire" aria-label="Rechercher un topo">
-    <label class="case"><input type="checkbox" id="fDispo"> Disponibles</label>
-    <label class="case"><input type="checkbox" id="fMes"> Mes topos et emprunts</label>
+    <div class="barre-filtres">
+      <label class="case"><input type="checkbox" id="fDispo"> Disponibles</label>
+      <label class="case"><input type="checkbox" id="fMes"> Mes topos et emprunts</label>
+    </div>
     <button id="add" class="btn">Ajouter un topo</button>
   </div>
   <div id="mise" data-vue="liste">
@@ -54,6 +56,6 @@
 <datalist id="dlDeps"></datalist>
 <div id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="app.js?v=edition-focus-20261230"></script>
+<script src="app.js?v=mobile-dialog-filters-20261230"></script>
 </body>
 </html>

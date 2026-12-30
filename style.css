@@ -30,6 +30,7 @@ label.case input{width:1.2rem;height:1.2rem;min-height:0}
 #app{display:flex;flex-direction:column;height:calc(100vh - var(--haut));height:calc(100dvh - var(--haut))}
 .barre{display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:center;padding:.6rem .9rem;background:#fff;border-bottom:1px solid var(--trait)}
 .barre input[type=search]{flex:1 1 12rem;width:auto}
+.barre-filtres{display:flex;align-items:center;gap:.9rem}
 .barre .btn{margin:0}
 #mise{flex:1;min-height:0;display:grid;grid-template-columns:minmax(22rem,32rem) 1fr}
 #colListe{overflow:auto;padding:.8rem;background:var(--fond)}
@@ -83,7 +84,7 @@ label.case input{width:1.2rem;height:1.2rem;min-height:0}
 .carte-lieu{height:15rem;border:1px solid var(--trait);border-radius:6px;margin-top:.3rem;cursor:crosshair}
 .form-section{font-size:1rem;color:var(--bleu);border-bottom:1px solid var(--trait);padding-bottom:.35rem;margin:1.1rem 0 .2rem}
 form h2+.form-section{margin-top:.65rem}
-dialog{width:min(94vw,30rem);max-height:92vh;overflow:auto;background:#fff;color:var(--encre);border:1px solid var(--trait);border-radius:10px;padding:1.2rem}
+dialog{width:min(94vw,30rem);max-height:92vh;max-height:calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;scroll-padding-block:1rem;background:#fff;color:var(--encre);border:1px solid var(--trait);border-radius:10px;padding:1.2rem}
 dialog h2{color:var(--bleu);margin-bottom:.3rem}
 dialog::backdrop{background:rgba(10,20,45,.55)}
 dialog .actions{justify-content:flex-end}
@@ -92,10 +93,19 @@ dialog .actions{justify-content:flex-end}
 .onglets{display:none}
 @media(max-width:899px){
   #who{display:none}
+  .barre{display:grid;grid-template-columns:1fr;gap:.55rem}
+  .barre input[type=search]{min-width:0;width:100%}
+  .barre-filtres{justify-content:flex-start;gap:1rem}
+  .barre-filtres label.case{white-space:nowrap;font-size:.88rem}
+  dialog{max-height:calc(100vh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));max-height:calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:1rem}
   #mise{display:block}
   #colListe,#colCarte{height:100%}
   #mise[data-vue=liste] #colCarte,#mise[data-vue=carte] #colListe{display:none}
   .onglets{display:flex;border-top:1px solid var(--trait);background:#fff}
   .onglets button{flex:1;font:inherit;font-weight:600;min-height:3.2rem;border:0;background:#fff;color:var(--doux);cursor:pointer}
   .onglets button[aria-pressed=true]{color:var(--bleu);box-shadow:inset 0 -3px 0 var(--bleu)}
+}
+@media(max-width:360px){
+  .barre-filtres{gap:.6rem}
+  .barre-filtres label.case{gap:.35rem;font-size:.8rem}
 }
