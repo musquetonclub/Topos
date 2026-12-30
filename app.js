@@ -486,8 +486,10 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
         controle.element);
     }
     const champ = c.type === 'textarea'
-        ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required, value: c.value || '' })
+        ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required,
+            autofocus: c.autofocus, value: c.value || '' })
         : el('input', { name: c.name, type: c.type || 'text', required: c.required, min: c.min, max: c.max,
+            autofocus: c.autofocus,
             maxlength: c.maxlength, value: c.type === 'checkbox' ? null
               : c.name === 'departement' ? departementAffiche(c.value)
                 : c.name === 'region' ? regionCanonique(c.value) || (c.value || '') : (c.value || '') });
@@ -591,7 +593,7 @@ function modifier(t) {
     { name: 'region', label: 'Région', value: t.region, list: 'dlRegions', maxlength: 80 },
     { name: 'departement', label: 'Département', value: t.departement, list: 'dlDeps', maxlength: 80 },
     { type: 'section', label: 'Mon exemplaire' },
-    { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80 },
+    { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80, autofocus: true },
     { name: 'datePublication', label: 'Année de publication', value: t.datePublication, maxlength: 10 },
     { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, maxlength: 300 },
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos', value: t.photos }
