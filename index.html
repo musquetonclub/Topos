@@ -7,13 +7,14 @@
 <title>Topos du Musqueton Club</title>
 <link rel="icon" href="img/logo-bleu.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=admin-settings-20261230">
 </head>
 <body>
 <header>
   <div class="marque"><img src="img/logo-blanc.svg" alt="Musqueton Club"><span>Topos</span></div>
   <div id="user" hidden>
     <span id="who"></span>
+    <button id="btnParametres" class="lien" hidden>Paramètres</button>
     <button id="btnAdmins" class="lien" hidden>Admins</button>
     <button id="logout" class="lien">Déconnexion</button>
   </div>
@@ -27,7 +28,7 @@
     <label><span>Numéro de licence <span class="obligatoire" aria-hidden="true">*</span></span><input id="licence" required autocomplete="username"></label>
     <label><span>Date de naissance <span class="obligatoire" aria-hidden="true">*</span></span><input id="naissance" required inputmode="numeric" autocomplete="off" placeholder="JJ/MM/AAAA" maxlength="10"></label>
     <label class="case"><input type="checkbox" id="souvenir" checked> Se souvenir de mon numéro de licence</label>
-    <button class="btn">Se connecter<svg class="btn-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 8l4 4-4 4m4-4H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg></button>
+    <button class="btn">Se connecter</button>
   </form>
 </section>
 
@@ -38,7 +39,7 @@
       <label class="case"><input type="checkbox" id="fDispo"> Disponibles</label>
       <label class="case"><input type="checkbox" id="fMes"> Mes topos et emprunts</label>
     </div>
-    <button id="add" class="btn">Ajouter un topo<svg class="btn-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14m-7-7h14"/></svg></button>
+    <button id="add" class="btn">Ajouter un topo</button>
   </div>
   <div id="mise" data-vue="liste">
     <div id="colListe"><div id="liste"></div></div>
@@ -56,6 +57,6 @@
 <datalist id="dlDeps"></datalist>
 <div id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="app.js?v=action-icons-tinted-20261230"></script>
+<script src="app.js?v=admin-settings-20261230"></script>
 </body>
 </html>

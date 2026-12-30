@@ -25,9 +25,7 @@ label.case input{width:1.2rem;height:1.2rem;min-height:0}
 .btn.sec{border-color:#c7d6ef;background:var(--bleu-clair);color:var(--bleu)}
 .btn.danger{border-color:#f0c4c1;background:#fff1f0;color:#a62620}
 .btn.positif{border-color:#caddcf;background:#edf4ef;color:#226343}
-.btn-icone{position:absolute;left:3px;top:50%;width:13px;height:13px;transform:translateY(-50%);fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .btn.petit{margin:0;padding:.3rem .75rem;min-height:2.75rem;font-size:.92rem}
-.btn.petit .btn-icone{left:1px;width:11px;height:11px}
 .btn:disabled{opacity:.5;cursor:wait;box-shadow:none}
 @media(hover:hover){
   .btn:not(:disabled):hover{background:#0e397c;border-color:#0e397c;transform:translateY(-1px);box-shadow:0 5px 12px rgba(18,68,146,.22)}
@@ -107,6 +105,7 @@ dialog .actions{justify-content:flex-end}
 .onglets{display:none}
 @media(max-width:899px){
   #who{display:none}
+  #user{gap:.4rem;font-size:.82rem}
   .barre{display:grid;grid-template-columns:1fr;gap:.55rem}
   .barre input[type=search]{min-width:0;width:100%}
   .barre-filtres{justify-content:flex-start;gap:1rem}
