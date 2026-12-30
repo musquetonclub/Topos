@@ -849,13 +849,15 @@ function afficherCarte(ajuster) {
   const vus = {};
   filtres().forEach(t => {
     if (t.lat == null || t.lng == null) return;
-    const v = vus[t.idTopo] = vus[t.idTopo] || { t, libre: false };
+    const v = vus[t.idTopo] = vus[t.idTopo] || { t, libre: false, emprunteParMoi: false };
     if (t.disponible) v.libre = true;
+    if (t.empruntParMoi) v.emprunteParMoi = true;
   });
-  const points = Object.values(vus).map(({ t, libre }) => {
+  const points = Object.values(vus).map(({ t, libre, emprunteParMoi }) => {
     const choisi = sel === t.idTopo;
+    const couleur = emprunteParMoi ? '#124492' : libre ? '#1f7a4d' : '#b3261e';
     L.circleMarker([t.lat, t.lng], { radius: choisi ? 12 : 8, weight: choisi ? 4 : 2, color: choisi ? '#124492' : '#fff',
-      fillColor: libre ? '#1f7a4d' : '#c2561b', fillOpacity: 1 })
+      fillColor: couleur, fillOpacity: 1 })
       .bindTooltip(t.titre).on('click', () => choisir(t)).addTo(calque);
     return [t.lat, t.lng];
   });
