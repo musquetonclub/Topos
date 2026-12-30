@@ -3,42 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Topos du Musqueton</title>
+<meta name="theme-color" content="#124492">
+<title>Topos du Musqueton Club</title>
+<link rel="icon" href="img/logo-bleu.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>Topos du Musqueton</h1>
-  <div id="user" hidden><span id="who"></span><button id="logout" class="lien">Se déconnecter</button></div>
+  <div class="marque"><img src="img/logo-blanc.svg" alt="Musqueton Club"><span>Topos</span></div>
+  <div id="user" hidden>
+    <span id="who"></span>
+    <button id="btnAdmins" class="lien" hidden>Admins</button>
+    <button id="logout" class="lien">Déconnexion</button>
+  </div>
 </header>
-<main>
-  <section id="login" class="boite">
-    <h2>Connexion</h2>
-    <p class="doux">Utilise ton n° de licence FFCAM et ta date de naissance.</p>
-    <form id="loginForm">
-      <label>Numéro de licence <input id="licence" required autocomplete="username"></label>
-      <label>Date de naissance <input id="naissance" type="date" required></label>
-      <button class="btn">Se connecter</button>
-    </form>
-  </section>
-  <section id="app" hidden>
-    <div class="barre">
-      <input id="q" type="search" placeholder="Titre, région, propriétaire" aria-label="Rechercher un topo">
-      <label class="case"><input type="checkbox" id="fDispo"> Disponibles</label>
-      <label class="case"><input type="checkbox" id="fMes"> Mes topos et emprunts</label>
-      <button id="add" class="btn">Ajouter un topo</button>
-      <button id="btnAdmins" class="btn sec" hidden>Gérer les admins</button>
-      <button id="vueListe" class="btn sec" aria-pressed="true">Liste</button>
-      <button id="vueCarte" class="btn sec" aria-pressed="false">Carte</button>
-    </div>
-    <div id="liste"></div>
-    <div id="carte" hidden></div>
-  </section>
-</main>
+
+<section id="login" class="boite">
+  <img src="img/logo-bleu.svg" alt="Musqueton Club">
+  <h2>Connexion</h2>
+  <p class="doux">Avec ton numéro de licence FFCAM et ta date de naissance.</p>
+  <form id="loginForm">
+    <label>Numéro de licence <input id="licence" required autocomplete="username"></label>
+    <label>Date de naissance <input id="naissance" required inputmode="numeric" autocomplete="off" placeholder="JJ/MM/AAAA" maxlength="10"></label>
+    <label class="case"><input type="checkbox" id="souvenir" checked> Se souvenir de mon numéro de licence</label>
+    <button class="btn">Se connecter</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <div class="barre">
+    <input id="q" type="search" placeholder="Titre, région, propriétaire" aria-label="Rechercher un topo">
+    <label class="case"><input type="checkbox" id="fDispo"> Disponibles</label>
+    <label class="case"><input type="checkbox" id="fMes"> Mes topos et emprunts</label>
+    <button id="add" class="btn">Ajouter un topo</button>
+  </div>
+  <div id="mise" data-vue="liste">
+    <div id="colListe"><div id="liste"></div></div>
+    <div id="colCarte"><div id="carte"></div></div>
+  </div>
+  <nav class="onglets">
+    <button id="vueListe" aria-pressed="true">Liste</button>
+    <button id="vueCarte" aria-pressed="false">Carte</button>
+  </nav>
+</div>
+
 <dialog id="dlg"></dialog>
 <datalist id="dlTitres"></datalist>
 <datalist id="dlRegions"></datalist>
+<datalist id="dlDeps"></datalist>
 <div id="toast" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="app.js"></script>
