@@ -454,7 +454,9 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
       const d = {};
       champs.forEach(c => {
-        if (c.type === 'photos') {
+        if (c.type === 'section') {
+          return;
+        } else if (c.type === 'photos') {
           d[c.name] = champsPhotos[c.name].valeur();
         } else {
           const f = form.elements[c.name];
