@@ -6,6 +6,7 @@ const OSM = '© OpenStreetMap';
 let token = localStorage.getItem('topos_token');
 let config = { dureeDefaut: 8, dureeMax: 30 };
 let admin = false, topos = [], vue = 'liste', sel = null, carte = null, calque = null;
+let prochainIdListe = 0;
 const $ = id => document.getElementById(id);
 
 // ---------- Outils ----------
@@ -25,7 +26,88 @@ const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 const jour = d => d.toLocaleDateString('sv-SE');
 const plusJ = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const fr = s => String(s).includes('-') ? String(s).split('-').reverse().join('/') : s;
-const tri = (a, b) => a.localeCompare(b, 'fr');
+const tri = (a, b) => String(a).localeCompare(String(b), 'fr');
+
+function suggestions(input, sourceId) {
+  const conteneur = el('div', { class: 'champ-liste' });
+  const liste = el('div', { class: 'suggestions', role: 'listbox', id: 'suggestions-' + ++prochainIdListe, hidden: true });
+  const fleche = el('button', { type: 'button', class: 'liste-fleche', 'aria-label': 'Afficher la liste',
+    'aria-expanded': 'false', 'aria-controls': liste.id, title: 'Afficher la liste', textContent: '▾',
+    onmousedown: e => e.preventDefault() });
+  let valeurs = [], actif = -1;
+  input.setAttribute('autocomplete', 'off');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-haspopup', 'listbox');
+  input.setAttribute('aria-controls', liste.id);
+  input.setAttribute('aria-expanded', 'false');
+
+  const fermer = () => {
+    liste.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    fleche.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    actif = -1;
+  };
+  const choisir = valeur => {
+    input.value = valeur;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    fermer();
+  };
+  const dessiner = () => {
+    const source = $(sourceId);
+    const filtre = norm(input.value.trim());
+    valeurs = source ? [...source.options].map(option => option.value)
+      .filter((valeur, index, tout) => valeur && tout.indexOf(valeur) === index
+        && (!filtre || norm(valeur).includes(filtre))).slice(0, 20) : [];
+    actif = -1;
+    liste.replaceChildren(...valeurs.map((valeur, index) => el('button', {
+      type: 'button', role: 'option', id: liste.id + '-' + index, 'aria-selected': 'false',
+      textContent: valeur,
+      onmousedown: e => e.preventDefault(),
+      onclick: () => choisir(valeur)
+    })));
+    const cadre = input.closest('dialog').getBoundingClientRect();
+    const champ = input.getBoundingClientRect();
+    const bas = cadre.bottom - champ.bottom - 12;
+    const haut = champ.top - cadre.top - 12;
+    const espace = Math.max(bas, haut);
+    liste.classList.toggle('vers-le-haut', haut > bas);
+    liste.style.maxHeight = Math.max(80, Math.min(224, espace - 8)) + 'px';
+    return valeurs.length > 0;
+  };
+  const ouvrir = () => {
+    if (!dessiner()) return fermer();
+    liste.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    fleche.setAttribute('aria-expanded', 'true');
+  };
+  fleche.addEventListener('click', () => {
+    if (liste.hidden) ouvrir();
+    else fermer();
+  });
+  input.addEventListener('input', () => {
+    if (input.value.trim().length >= 3) ouvrir();
+    else fermer();
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') return fermer();
+    if (liste.hidden || !valeurs.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      actif = (actif + (e.key === 'ArrowDown' ? 1 : -1) + valeurs.length) % valeurs.length;
+      [...liste.children].forEach((option, index) => option.setAttribute('aria-selected', String(index === actif)));
+      input.setAttribute('aria-activedescendant', liste.children[actif].id);
+      liste.children[actif].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && actif >= 0) {
+      e.preventDefault();
+      choisir(valeurs[actif]);
+    }
+  });
+  input.addEventListener('blur', () => setTimeout(fermer, 120));
+  conteneur.append(el('div', { class: 'champ-liste-saisie' }, input, fleche), liste);
+  return conteneur;
+}
 
 function toast(msg, erreur) {
   const t = $('toast');
@@ -57,17 +139,30 @@ async function agir(fn, ok) {
 }
 
 // ---------- Cartes : recherche de lieu et sélecteur ----------
-function rechercheLieu(m) {
-  const q = el('input', { type: 'search', placeholder: 'Rechercher un lieu', 'aria-label': 'Rechercher un lieu' });
+function rechercheLieu(m, selectionner) {
+  const q = el('input', { type: 'search', placeholder: 'Lieu, département ou région', 'aria-label': 'Rechercher un lieu, département ou région' });
   const aller = async () => {
     if (!q.value.trim()) return;
     try {
-      const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=fr&q=' +
-        encodeURIComponent(q.value))).json();
+      const reponse = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&accept-language=fr&q=' +
+        encodeURIComponent(q.value));
+      if (!reponse.ok) throw new Error('Recherche de lieu indisponible.');
+      const r = await reponse.json();
       if (!r.length) return toast('Lieu introuvable.', true);
-      const b = r[0].boundingbox.map(Number); // sud, nord, ouest, est
-      m.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 13 });
-    } catch (e) { toast('Recherche impossible pour le moment.', true); }
+      const lieu = r[0];
+      const b = (lieu.boundingbox || []).map(Number); // sud, nord, ouest, est
+      const region = lieu.addresstype === 'state';
+      const departement = lieu.addresstype === 'county';
+      const administratif = lieu.class === 'boundary' || lieu.type === 'administrative' || region || departement;
+      const p = { lat: Number(lieu.lat), lng: Number(lieu.lon) };
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) throw new Error('Position de lieu invalide.');
+      if (selectionner) {
+        m.setView(p, region ? 6 : departement ? 8 : administratif ? 10 : 13);
+        selectionner(p);
+      } else if (b.length === 4) {
+        m.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 13 });
+      }
+    } catch (e) { toast(e.message || 'Recherche impossible pour le moment.', true); }
   };
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); aller(); } });
   const d = el('div', { class: 'recherche' }, q,
@@ -77,38 +172,110 @@ function rechercheLieu(m) {
 }
 
 // Mini-carte : un clic place le repère et enregistre « lat, lng » dans le champ caché
-function selecteurLieu(zone, saisie) {
+function selecteurLieu(zone, saisie, champsGeo) {
   const depart = saisie.value ? saisie.value.split(',').map(Number) : null;
   const m = L.map(zone).setView(depart || [46.6, 2.4], depart ? 11 : 5);
   L.tileLayer(TUILES, { maxZoom: 18, attribution: OSM }).addTo(m);
   let repere = null;
-  const poser = p => {
+  let demandeAdresse = 0, minuteurAdresse, terminerAdresse;
+  let adresseEnAttente = Promise.resolve();
+  const actualiserAdresse = p => {
+    if (!champsGeo || (!champsGeo.region && !champsGeo.departement)) return adresseEnAttente;
+    const demande = ++demandeAdresse;
+    clearTimeout(minuteurAdresse);
+    if (terminerAdresse) terminerAdresse();
+    adresseEnAttente = new Promise(resolve => {
+      terminerAdresse = resolve;
+      minuteurAdresse = setTimeout(async () => {
+        try {
+          const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=10&accept-language=fr&lat=' +
+            encodeURIComponent(p.lat) + '&lon=' + encodeURIComponent(p.lng);
+          const reponse = await fetch(url);
+          if (!reponse.ok) throw new Error('Géolocalisation indisponible.');
+          const resultat = await reponse.json();
+          if (demande !== demandeAdresse) return;
+          const adresse = resultat.address || {};
+          const region = adresse.state || adresse.region || '';
+          const departement = adresse.county || adresse.state_district || '';
+          if (champsGeo.region) champsGeo.region.value = region;
+          if (champsGeo.departement) champsGeo.departement.value = departement;
+          if (!region || !departement) toast('Point placé, mais région ou département introuvable. Vérifie les champs.', true);
+        } catch (e) {
+          if (demande === demandeAdresse) toast('Point placé, mais région et département non récupérés : ' + e.message, true);
+        } finally {
+          if (demande === demandeAdresse) {
+            terminerAdresse = null;
+            resolve();
+          }
+        }
+      }, 1100);
+    });
+    return adresseEnAttente;
+  };
+  const poser = (p, geocoder = true) => {
     saisie.value = p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
     if (repere) repere.setLatLng(p);
     else repere = L.circleMarker(p, { radius: 9, weight: 3, color: '#fff', fillColor: '#124492', fillOpacity: 1 }).addTo(m);
+    if (geocoder) actualiserAdresse(p);
   };
-  if (depart) poser({ lat: depart[0], lng: depart[1] });
+  const definirPosition = position => {
+    demandeAdresse++;
+    clearTimeout(minuteurAdresse);
+    if (terminerAdresse) terminerAdresse();
+    terminerAdresse = null;
+    const coordonnees = position ? position.split(',').map(Number) : [];
+    if (coordonnees.length !== 2 || !coordonnees.every(Number.isFinite)
+        || Math.abs(coordonnees[0]) > 90 || Math.abs(coordonnees[1]) > 180) {
+      saisie.value = '';
+      if (repere) { m.removeLayer(repere); repere = null; }
+      return;
+    }
+    const p = { lat: coordonnees[0], lng: coordonnees[1] };
+    poser(p, false);
+    m.setView(p, 11);
+  };
+  if (depart) poser({ lat: depart[0], lng: depart[1] }, false);
   m.on('click', e => poser(e.latlng));
-  zone.append(rechercheLieu(m));
+  zone.append(rechercheLieu(m, p => poser(p)));
   setTimeout(() => m.invalidateSize(), 50);
+  return { attendreGeocodage: () => adresseEnAttente, definirPosition };
 }
 
 // ---------- Fenêtre de saisie générique ----------
 function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') {
   const dlg = $('dlg');
   const apres = [];
+  const changements = [];
+  const selecteursLieu = {};
   const rendu = champs.map(c => {
+    if (c.type === 'section') {
+      return el('h3', { class: 'form-section', textContent: c.label });
+    }
     if (c.type === 'lieu') {
       const zone = el('div', { class: 'carte-lieu' });
       const saisie = el('input', { name: c.name, type: 'hidden', value: c.value || '' });
-      apres.push(() => selecteurLieu(zone, saisie));
-      return el('div', { class: 'lieu' }, c.label, zone, saisie);
+      apres.push(form => {
+        selecteursLieu[c.name] = selecteurLieu(zone, saisie, {
+          region: c.regionField ? form.elements[c.regionField] : null,
+          departement: c.departementField ? form.elements[c.departementField] : null
+        });
+      });
+      return el('div', { class: 'lieu' }, el('span', { textContent: c.label }), zone, saisie);
     }
-    return el('label', {}, c.label,
-      c.type === 'textarea'
+    const champ = c.type === 'textarea'
         ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required, value: c.value || '' })
         : el('input', { name: c.name, type: c.type || 'text', required: c.required, min: c.min, max: c.max,
-            maxlength: c.maxlength, list: c.list, value: c.type === 'checkbox' ? null : (c.value || '') }));
+            maxlength: c.maxlength, value: c.type === 'checkbox' ? null : (c.value || '') });
+    if (c.onChange) changements.push(() => champ.addEventListener('input', () => c.onChange(form, champ)));
+    if (c.type === 'checkbox') {
+      return el('label', { class: 'case' }, champ, c.label,
+        c.required && el('span', { class: 'obligatoire', textContent: '*', 'aria-hidden': 'true' }));
+    }
+    const id = 'champ-' + ++prochainIdListe;
+    champ.id = id;
+    const etiquette = el('label', { htmlFor: id },
+      el('span', {}, c.label, c.required && el('span', { class: 'obligatoire', textContent: '*', 'aria-hidden': 'true' })));
+    return el('div', { class: 'form-field' }, etiquette, c.list ? suggestions(champ, c.list) : champ);
   });
   const form = el('form', {},
     el('h2', { textContent: titre }),
@@ -117,8 +284,11 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
     el('div', { class: 'actions' },
       el('button', { type: 'button', class: 'btn sec', textContent: 'Annuler', onclick: () => dlg.close() }),
       el('button', { class: 'btn', textContent: libelle })));
-  form.addEventListener('submit', e => {
+  form.selecteursLieu = selecteursLieu;
+  form.addEventListener('submit', async e => {
     e.preventDefault();
+    const lieux = Object.values(selecteursLieu);
+    if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
     const d = {};
     champs.forEach(c => {
       const f = form.elements[c.name];
@@ -129,7 +299,8 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
   });
   dlg.replaceChildren(form);
   dlg.showModal();
-  apres.forEach(f => f());
+  apres.forEach(f => f(form));
+  changements.forEach(f => f());
 }
 
 // ---------- Actions ----------
@@ -159,19 +330,34 @@ function contacter(t) {
 
 function modifier(t) {
   const champs = [
+    { type: 'section', label: 'Informations générales du topo' },
+    { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu, département ou région', type: 'lieu',
+      value: t.position, regionField: 'region', departementField: 'departement' },
+    { name: 'region', label: 'Région', value: t.region, list: 'dlRegions', maxlength: 80 },
+    { name: 'departement', label: 'Département', value: t.departement, list: 'dlDeps', maxlength: 80 },
+    { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', value: t.datePublication, maxlength: 10 },
     { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, maxlength: 300 }
   ];
-  if (!t.position || admin) {
-    champs.push({ name: 'position', label: 'Lieu du topo : clique sur la carte pour le placer', type: 'lieu', value: t.position });
-  }
   formulaire('Modifier « ' + t.titre + ' »', champs,
-    d => api('modifier', { id: t.id, ...d }), 'Topo modifié.', 'Enregistrer');
+    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La région et le département sont mis à jour pour toutes les copies de ce topo.', 'Enregistrer',
+    'La région, le département et le point sont partagés par toutes les copies de ce topo.');
 }
 
 function retirer(t) {
   if (confirm('Retirer « ' + t.titre + ' » de la liste ?')) agir(() => api('retirer', { id: t.id }), 'Topo retiré.');
+}
+
+function supprimer(t) {
+  const partage = t.supprimeraTopoPartage
+    ? ' Comme c’est le seul exemplaire rattaché, le topo partagé sera également supprimé.'
+    : ' Le topo partagé sera conservé, car d’autres exemplaires y sont rattachés.';
+  if (confirm('Supprimer définitivement ton exemplaire de « ' + t.titre + ' » ?' + partage)) {
+    agir(() => api('supprimer', { id: t.id }), t.supprimeraTopoPartage
+      ? 'Ton exemplaire et le topo partagé ont été supprimés.'
+      : 'Ton exemplaire a été supprimé. Le topo partagé est conservé.');
+  }
 }
 
 function rendre(t) {
@@ -179,18 +365,47 @@ function rendre(t) {
 }
 
 function ajouter() {
+  let topoAutoRempli = false;
+  const effacerTopoAutoRempli = form => {
+    form.elements.region.value = '';
+    form.elements.departement.value = '';
+    if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition('');
+    topoAutoRempli = false;
+  };
   const champs = [
-    { name: 'titre', label: 'Titre du topo', required: true, list: 'dlTitres', maxlength: 150 },
-    { name: 'region', label: 'Région (facultatif)', list: 'dlRegions', maxlength: 80 },
-    { name: 'departement', label: 'Département (facultatif : laisse vide si le topo couvre la région entière)', list: 'dlDeps', maxlength: 80 },
+    { type: 'section', label: 'Informations générales du topo' },
+    { name: 'titre', label: 'Titre du topo', required: true, list: 'dlTitres', maxlength: 150,
+      onChange: (form, champ) => {
+        const titre = norm(champ.value.trim());
+        const correspondances = topos.filter(t => norm(String(t.titre || '').trim()) === titre);
+        const uniques = [...new Map(correspondances.map(t => [t.idTopo, t])).values()];
+        if (!uniques.length) {
+          if (topoAutoRempli) effacerTopoAutoRempli(form);
+          return;
+        }
+        if (uniques.length > 1) {
+          if (topoAutoRempli) effacerTopoAutoRempli(form);
+          toast('Plusieurs topos portent ce titre. Choisis la région et le département manuellement.', true);
+          return;
+        }
+        const topo = uniques[0];
+        form.elements.region.value = topo.region || '';
+        form.elements.departement.value = topo.departement || '';
+        if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition(topo.position);
+        topoAutoRempli = true;
+      } },
+    { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu', type: 'lieu',
+      regionField: 'region', departementField: 'departement' },
+    { name: 'region', label: 'Région', list: 'dlRegions', maxlength: 80 },
+    { name: 'departement', label: 'Département (laisser vide si le topo couvre la région entière)', list: 'dlDeps', maxlength: 80 },
+    { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition (ex : 3e édition)', maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', maxlength: 10 },
-    { name: 'notes', label: 'Notes (état, pages manquantes…)', type: 'textarea', maxlength: 300 },
-    { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu (facultatif)', type: 'lieu' }
+    { name: 'notes', label: 'Notes (état, pages manquantes…)', type: 'textarea', maxlength: 300 }
   ];
   if (admin) champs.push({ name: 'pourClub', label: 'Ce topo appartient au club', type: 'checkbox' });
   formulaire('Ajouter un topo', champs, d => api('ajouter', d), 'Topo ajouté.', 'Ajouter',
-    'Tu en es le propriétaire. Si ce topo existe déjà (même titre, région et département), ton exemplaire s’y ajoute et son lieu est conservé.');
+    'Si le titre existe déjà, la région, le département et le point sont remplis automatiquement. L’édition, l’année et les notes restent propres à ton exemplaire.');
 }
 
 async function gererAdmins() {
@@ -238,7 +453,8 @@ function exemplaire(t) {
       t.peutRendre && b('Marquer comme rendu', () => rendre(t)),
       !t.estProprietaire && b('Contacter', () => contacter(t), 'sec'),
       t.peutModifier && b('Modifier', () => modifier(t), 'sec'),
-      t.peutRetirer && b('Retirer', () => retirer(t), 'sec danger')));
+      t.peutRetirer && b('Retirer', () => retirer(t), 'sec danger'),
+      t.peutSupprimer && b('Supprimer mon exemplaire', () => supprimer(t), 'sec danger')));
 }
 
 function bloc(exs) {

@@ -24,8 +24,8 @@
   <h2>Connexion</h2>
   <p class="doux">Avec ton numéro de licence FFCAM et ta date de naissance.</p>
   <form id="loginForm">
-    <label>Numéro de licence <input id="licence" required autocomplete="username"></label>
-    <label>Date de naissance <input id="naissance" required inputmode="numeric" autocomplete="off" placeholder="JJ/MM/AAAA" maxlength="10"></label>
+    <label><span>Numéro de licence <span class="obligatoire" aria-hidden="true">*</span></span><input id="licence" required autocomplete="username"></label>
+    <label><span>Date de naissance <span class="obligatoire" aria-hidden="true">*</span></span><input id="naissance" required inputmode="numeric" autocomplete="off" placeholder="JJ/MM/AAAA" maxlength="10"></label>
     <label class="case"><input type="checkbox" id="souvenir" checked> Se souvenir de mon numéro de licence</label>
     <button class="btn">Se connecter</button>
   </form>
