@@ -845,8 +845,8 @@ function ajouter() {
   };
   const champs = [
     { type: 'section', label: 'Informations générales du topo' },
-    { name: 'activites', label: 'Activités du topo', type: 'multi-checkbox', options: ACTIVITES },
     { name: 'titre', label: 'Titre du topo', required: true, list: 'dlTitres', maxlength: 150,
+      autofocus: true,
       onChange: (form, champ) => {
         const titre = norm(champ.value.trim());
         const correspondances = topos.filter(t => norm(String(t.titre || '').trim()) === titre);
@@ -871,6 +871,7 @@ function ajouter() {
         if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition(topo.position);
         topoAutoRempli = true;
       } },
+    { name: 'activites', label: 'Activités du topo', type: 'multi-checkbox', options: ACTIVITES },
     { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu', type: 'lieu',
       paysField: 'pays', regionField: 'region', departementField: 'departement' },
     { name: 'pays', label: 'Pays (laisser la région vide pour un topo couvrant tout le pays)', maxlength: 80 },
