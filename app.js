@@ -900,7 +900,7 @@ async function configurerClub() {
 function exemplaire(t) {
   const b = (txt, f, cls = '') => el('button', { class: 'btn petit ' + cls, textContent: txt, onclick: e => { e.stopPropagation(); f(); } });
   const classe = t.empruntParMoi || t.maPosition ? 'moi' : (t.disponible ? 'libre' : 'pris');
-  const infos = [t.edition, t.datePublication && 'publié ' + fr(t.datePublication)].filter(Boolean).join(', ');
+  const infos = [t.edition, t.datePublication && 'publié en ' + fr(t.datePublication)].filter(Boolean).join(', ');
   const etat = t.disponible ? 'Disponible'
     : (t.empruntParMoi ? 'Emprunté par toi' : 'Emprunté par ' + t.emprunteur) + (t.retourPrevu ? ', retour prévu le ' + fr(t.retourPrevu) : '');
   const file = t.maPosition ? 'Tu es n°' + t.maPosition + ' dans la file d’attente.'
@@ -912,7 +912,8 @@ function exemplaire(t) {
             onclick: e => { e.stopPropagation(); ouvrirGaleriePhotos(t); } }),
           el('span', { class: 'photo-etat', textContent: 'Chargement de la photo…' })]
         : el('img', { src: 'img/logo-bleu.svg', class: 'photo-defaut', alt: 'Logo Musqueton Club' })),
-    el('p', { class: 'meta', textContent: 'Propriétaire : ' + t.proprietaire + (infos ? ', ' + infos : '') }),
+    el('p', { class: 'meta', textContent: 'Propriétaire : ' + t.proprietaire }),
+    infos && el('p', { class: 'meta', textContent: 'Édition : ' + infos }),
     t.notes && el('p', { class: 'notes', textContent: t.notes }),
     el('p', { class: 'etat', textContent: etat }),
     file && el('p', { class: 'meta', textContent: file }),
