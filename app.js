@@ -38,7 +38,7 @@ const REGIONS = [
 const regionParNom = new Map(REGIONS.map(region => [normRegion(region), region]));
 function regionCanonique(valeur) {
   const texte = String(valeur || '').trim();
-  return texte ? regionParNom.get(normRegion(texte)) || '' : '';
+  return texte ? regionParNom.get(normRegion(texte)) || texte : '';
 }
 const normDepartement = s => norm(s).replace(/[^a-z0-9]/g, '');
 const DEPARTEMENTS = [
@@ -550,11 +550,13 @@ function selecteurLieu(zone, saisie, champsGeo) {
           const resultat = await reponse.json();
           if (demande !== demandeAdresse) return;
           const adresse = resultat.address || {};
-          const region = regionCanonique(adresse.state || adresse.region || '');
-          const departement = departementAffiche(adresse.county || adresse.state_district || '');
+          const etranger = adresse.country_code && adresse.country_code.toLowerCase() !== 'fr';
+          const region = regionCanonique(adresse.state || adresse.region || adresse.province || adresse.state_district || '');
+          const departement = etranger ? '' : departementAffiche(adresse.county || adresse.state_district || '');
           if (champsGeo.region) champsGeo.region.value = region;
           if (champsGeo.departement) champsGeo.departement.value = departement;
-          if (!region || !departement) toast('Point placé, mais région ou département introuvable. Vérifie les champs.', true);
+          if (!region) toast('Point placé, mais région introuvable. Vérifie le champ Région.', true);
+          else if (!etranger && !departement) toast('Point placé, mais département introuvable. Vérifie le champ Département.', true);
         } catch (e) {
           if (demande === demandeAdresse) toast('Point placé, mais région et département non récupérés : ' +
             (e.name === 'AbortError' ? 'délai de géolocalisation dépassé.' : e.message), true);
@@ -666,6 +668,11 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       const lieux = Object.values(selecteursLieu);
       if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
       await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
+      const regionSaisie = form.elements.region;
+      if (regionSaisie && regionSaisie.value.trim()
+          && !regionParNom.has(normRegion(regionSaisie.value.trim())) && form.elements.departement) {
+        form.elements.departement.value = '';
+      }
       const d = {};
       champs.forEach(c => {
         if (!c.name) return;
@@ -673,9 +680,6 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
           d[c.name] = champsPhotos[c.name].valeur();
         } else {
           const f = form.elements[c.name];
-          if (c.name === 'region' && f.value.trim() && !regionCanonique(f.value)) {
-            throw new Error('Choisis une région dans la liste proposée.');
-          }
           if (c.name === 'departement' && f.value.trim() && !departementCanonique(f.value)) {
             throw new Error('Choisis un département dans la liste proposée.');
           }
@@ -735,8 +739,8 @@ function modifier(t) {
     { type: 'section', label: 'Informations générales du topo' },
     { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu, département ou région', type: 'lieu',
       value: t.position, regionField: 'region', departementField: 'departement' },
-    { name: 'region', label: 'Région', value: t.region, list: 'dlRegions', maxlength: 80 },
-    { name: 'departement', label: 'Département', value: t.departement, list: 'dlDeps', maxlength: 80 },
+    { name: 'region', label: 'Région (saisie libre à l’étranger)', value: t.region, list: 'dlRegions', maxlength: 80 },
+    { name: 'departement', label: 'Département (laisser vide pour une région étrangère ou une région entière)', value: t.departement, list: 'dlDeps', maxlength: 80 },
     { name: 'description', label: 'Description du topo', type: 'textarea', value: t.description, maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80, autofocus: true },
@@ -819,8 +823,8 @@ function ajouter() {
       } },
     { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu', type: 'lieu',
       regionField: 'region', departementField: 'departement' },
-    { name: 'region', label: 'Région', list: 'dlRegions', maxlength: 80 },
-    { name: 'departement', label: 'Département (laisser vide si le topo couvre la région entière)', list: 'dlDeps', maxlength: 80 },
+    { name: 'region', label: 'Région (saisie libre à l’étranger)', list: 'dlRegions', maxlength: 80 },
+    { name: 'departement', label: 'Département (laisser vide pour une région étrangère ou une région entière)', list: 'dlDeps', maxlength: 80 },
     { name: 'description', label: 'Description du topo', type: 'textarea', maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition et/ou Auteur', maxlength: 80 },
