@@ -680,7 +680,7 @@ function ajouter() {
     { name: 'departement', label: 'Département (laisser vide si le topo couvre la région entière)', list: 'dlDeps', maxlength: 80 },
     { name: 'description', label: 'Description du topo', type: 'textarea', maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
-    { name: 'edition', label: 'Édition (ex : 3e édition)', maxlength: 80 },
+    { name: 'edition', label: 'Édition et/ou Auteur', maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', maxlength: 10 },
     { name: 'notes', label: 'Notes sur mon exemplaire (état, pages manquantes…)', type: 'textarea', maxlength: 300 },
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos' }
