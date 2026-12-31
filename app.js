@@ -789,14 +789,22 @@ function bloc(exs) {
   const t = exs[0];
   return el('article', { class: 'topo' + (sel === t.idTopo ? ' choisi' : ''), 'data-topo': t.idTopo, onclick: () => centrer(t) },
     el('h4', { textContent: t.titre }),
-    t.description && el('p', { class: 'description', textContent: t.description }),
+    t.description && el('div', { class: 'description' },
+      el('p', { class: 'description-texte', textContent: t.description }),
+      el('button', { type: 'button', class: 'lien description-toggle', textContent: 'Voir plus', hidden: true,
+        onclick: e => {
+          e.stopPropagation();
+          const texte = e.currentTarget.previousElementSibling;
+          const ouvert = texte.classList.toggle('developpe');
+          e.currentTarget.textContent = ouvert ? 'Voir moins' : 'Voir plus';
+        } })),
     exs.map(exemplaire));
 }
 
 function filtres() {
   const q = norm($('q').value);
   return topos
-    .filter(t => norm([t.titre, t.region, departementAffiche(t.departement), t.proprietaire].join(' ')).includes(q))
+    .filter(t => norm([t.titre, t.description, t.region, departementAffiche(t.departement), t.proprietaire].join(' ')).includes(q))
     .filter(t => !$('fDispo').checked || t.disponible)
     .filter(t => !$('fMes').checked || t.estProprietaire || t.empruntParMoi || t.maPosition);
 }
@@ -821,6 +829,12 @@ function afficherListe() {
       Object.keys(R[reg]).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b)).map(dep =>
         el('div', {}, el('h3', { textContent: dep ? departementAffiche(dep) : 'Région entière' }),
           Object.values(R[reg][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc))))));
+  $('liste').querySelectorAll('.description').forEach(description => {
+    const texte = description.querySelector('.description-texte');
+    if (texte.scrollHeight > texte.clientHeight + 1) {
+      description.querySelector('.description-toggle').hidden = false;
+    }
+  });
   if (observateurPhotos) observateurPhotos.disconnect();
   const chargerImage = img => chargerPhoto(img.dataset.photoId).then(url => {
     if (!img.isConnected) return;
