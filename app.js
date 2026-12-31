@@ -594,15 +594,16 @@ function modifier(t) {
       value: t.position, regionField: 'region', departementField: 'departement' },
     { name: 'region', label: 'Région', value: t.region, list: 'dlRegions', maxlength: 80 },
     { name: 'departement', label: 'Département', value: t.departement, list: 'dlDeps', maxlength: 80 },
+    { name: 'description', label: 'Description du topo', type: 'textarea', value: t.description, maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80, autofocus: true },
     { name: 'datePublication', label: 'Année de publication', value: t.datePublication, maxlength: 10 },
-    { name: 'notes', label: 'Notes', type: 'textarea', value: t.notes, maxlength: 300 },
+    { name: 'notes', label: 'Notes sur mon exemplaire', type: 'textarea', value: t.notes, maxlength: 300 },
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos', value: t.photos }
   ];
   formulaire('Modifier « ' + t.titre + ' »', champs,
-    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La région et le département sont mis à jour pour tous les exemplaires de ce topo.', 'Enregistrer',
-    'La région, le département et le point sont partagés par tous les exemplaires de ce topo.');
+    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La description, la région et le département sont partagés par tous les exemplaires de ce topo.', 'Enregistrer',
+    'La description, la région, le département et le point sont partagés par tous les exemplaires de ce topo.');
 }
 
 function retirer(t) {
@@ -646,6 +647,7 @@ function ajouter() {
   const effacerTopoAutoRempli = form => {
     form.elements.region.value = '';
     form.elements.departement.value = '';
+    form.elements.description.value = '';
     if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition('');
     topoAutoRempli = false;
   };
@@ -668,6 +670,7 @@ function ajouter() {
         const topo = uniques[0];
         form.elements.region.value = topo.region || '';
         form.elements.departement.value = departementAffiche(topo.departement);
+        form.elements.description.value = topo.description || '';
         if (form.selecteursLieu.position) form.selecteursLieu.position.definirPosition(topo.position);
         topoAutoRempli = true;
       } },
@@ -675,15 +678,16 @@ function ajouter() {
       regionField: 'region', departementField: 'departement' },
     { name: 'region', label: 'Région', list: 'dlRegions', maxlength: 80 },
     { name: 'departement', label: 'Département (laisser vide si le topo couvre la région entière)', list: 'dlDeps', maxlength: 80 },
+    { name: 'description', label: 'Description du topo', type: 'textarea', maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition (ex : 3e édition)', maxlength: 80 },
     { name: 'datePublication', label: 'Année de publication', maxlength: 10 },
-    { name: 'notes', label: 'Notes (état, pages manquantes…)', type: 'textarea', maxlength: 300 },
+    { name: 'notes', label: 'Notes sur mon exemplaire (état, pages manquantes…)', type: 'textarea', maxlength: 300 },
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos' }
   ];
   if (admin) champs.push({ name: 'pourClub', label: 'Ce topo appartient au club', type: 'checkbox' });
   formulaire('Ajouter un topo', champs, d => api('ajouter', d), 'Topo ajouté.', 'Ajouter',
-    'Si le titre existe déjà, la région, le département et le point sont remplis automatiquement. L’édition, l’année et les notes restent propres à ton exemplaire.');
+    'La description est partagée entre les exemplaires du topo. L’édition, l’année, les notes et les photos sont propres à ton exemplaire.');
 }
 
 async function gererAdmins() {
@@ -784,7 +788,9 @@ function exemplaire(t) {
 function bloc(exs) {
   const t = exs[0];
   return el('article', { class: 'topo' + (sel === t.idTopo ? ' choisi' : ''), 'data-topo': t.idTopo, onclick: () => centrer(t) },
-    el('h4', { textContent: t.titre }), exs.map(exemplaire));
+    el('h4', { textContent: t.titre }),
+    t.description && el('p', { class: 'description', textContent: t.description }),
+    exs.map(exemplaire));
 }
 
 function filtres() {

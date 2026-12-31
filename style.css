@@ -54,6 +54,7 @@ label.case input{width:1.2rem;height:1.2rem;min-height:0}
 .topo{background:#fff;border:1px solid var(--trait);border-radius:8px;padding:.7rem .8rem;margin-bottom:.6rem;cursor:pointer}
 .topo.choisi{border-color:var(--bleu);box-shadow:0 0 0 3px var(--bleu-clair),0 0 0 4px var(--bleu)}
 .topo h4{font-size:1.05rem;color:var(--bleu)}
+.topo .description{white-space:pre-line;margin:.25rem 0 .5rem}
 .ex{border-left:6px solid var(--etat);padding:.2rem 0 .2rem .6rem;margin-top:.6rem}
 .ex.libre{--etat:var(--libre)}.ex.pris{--etat:var(--pris)}.ex.moi{--etat:var(--bleu)}
 .photo-principale-liste{display:grid;justify-items:start;gap:.2rem;margin:.4rem 0}
