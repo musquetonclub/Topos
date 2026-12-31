@@ -35,6 +35,10 @@ const REGIONS = [
   'Pays de la Loire', 'Provence-Alpes-Côte d’Azur', 'Île-de-France', 'Guadeloupe',
   'Martinique', 'Guyane', 'La Réunion', 'Mayotte'
 ];
+let ACTIVITES = [
+  'Escalade', 'Randonnée', 'Alpinisme', 'Canyon', 'Ski de randonnée',
+  'Raquettes à neige', 'Via ferrata', 'Spéléologie', 'VTT', 'Autre'
+];
 const regionParNom = new Map(REGIONS.map(region => [normRegion(region), region]));
 function regionCanonique(valeur) {
   const texte = String(valeur || '').trim();
@@ -493,7 +497,8 @@ async function agir(fn, ok) {
 
 // ---------- Cartes : recherche de lieu et sélecteur ----------
 function rechercheLieu(m, selectionner) {
-  const q = el('input', { type: 'search', placeholder: 'Lieu, département ou région', 'aria-label': 'Rechercher un lieu, département ou région' });
+  const q = el('input', { type: 'search', placeholder: 'Lieu, pays, département ou région',
+    'aria-label': 'Rechercher un lieu, pays, département ou région' });
   const aller = async () => {
     if (!q.value.trim()) return;
     try {
@@ -504,14 +509,19 @@ function rechercheLieu(m, selectionner) {
       if (!r.length) return toast('Lieu introuvable.', true);
       const lieu = r[0];
       const b = (lieu.boundingbox || []).map(Number); // sud, nord, ouest, est
+      const adresse = lieu.address || {};
+      const paysEntier = lieu.addresstype === 'country' || lieu.type === 'country' || lieu.place_rank === 4;
       const region = lieu.addresstype === 'state';
       const departement = lieu.addresstype === 'county';
       const administratif = lieu.class === 'boundary' || lieu.type === 'administrative' || region || departement;
-      const p = { lat: Number(lieu.lat), lng: Number(lieu.lon) };
+      let p = { lat: Number(lieu.lat), lng: Number(lieu.lon) };
+      if (paysEntier && b.length === 4 && b.every(Number.isFinite)) {
+        p = { lat: (b[0] + b[1]) / 2, lng: (b[2] + b[3]) / 2 };
+      }
       if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) throw new Error('Position de lieu invalide.');
       if (selectionner) {
-        m.setView(p, region ? 6 : departement ? 8 : administratif ? 10 : 13);
-        selectionner(p);
+        m.setView(p, paysEntier ? 5 : region ? 6 : departement ? 8 : administratif ? 10 : 13);
+        selectionner(p, { paysEntier, pays: adresse.country || lieu.name || '' });
       } else if (b.length === 4) {
         m.fitBounds([[b[0], b[2]], [b[1], b[3]]], { maxZoom: 13 });
       }
@@ -551,11 +561,14 @@ function selecteurLieu(zone, saisie, champsGeo) {
           if (demande !== demandeAdresse) return;
           const adresse = resultat.address || {};
           const etranger = adresse.country_code && adresse.country_code.toLowerCase() !== 'fr';
+          const pays = adresse.country || '';
           const region = regionCanonique(adresse.state || adresse.region || adresse.province || adresse.state_district || '');
           const departement = etranger ? '' : departementAffiche(adresse.county || adresse.state_district || '');
+          if (champsGeo.pays) champsGeo.pays.value = pays;
           if (champsGeo.region) champsGeo.region.value = region;
           if (champsGeo.departement) champsGeo.departement.value = departement;
-          if (!region) toast('Point placé, mais région introuvable. Vérifie le champ Région.', true);
+          if (!region && !pays) toast('Point placé, mais pays et région introuvables. Vérifie les champs.', true);
+          else if (!region && !etranger) toast('Point placé, mais région introuvable. Vérifie le champ Région.', true);
           else if (!etranger && !departement) toast('Point placé, mais département introuvable. Vérifie le champ Département.', true);
         } catch (e) {
           if (demande === demandeAdresse) toast('Point placé, mais région et département non récupérés : ' +
@@ -571,20 +584,25 @@ function selecteurLieu(zone, saisie, champsGeo) {
     });
     return adresseEnAttente;
   };
+  const annulerGeocodage = () => {
+    demandeAdresse++;
+    clearTimeout(minuteurAdresse);
+    if (terminerAdresse) terminerAdresse();
+    terminerAdresse = null;
+    adresseEnAttente = Promise.resolve();
+  };
   const poser = (p, geocoder = true) => {
     saisie.value = p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
     if (repere) repere.setLatLng(p);
     else repere = L.circleMarker(p, { radius: 9, weight: 3, color: '#fff', fillColor: '#124492', fillOpacity: 1 }).addTo(m);
     if (geocoder) actualiserAdresse(p);
+    else annulerGeocodage();
   };
   const definirPosition = position => {
-    demandeAdresse++;
-    clearTimeout(minuteurAdresse);
-    if (terminerAdresse) terminerAdresse();
-    terminerAdresse = null;
     const coordonnees = position ? position.split(',').map(Number) : [];
     if (coordonnees.length !== 2 || !coordonnees.every(Number.isFinite)
         || Math.abs(coordonnees[0]) > 90 || Math.abs(coordonnees[1]) > 180) {
+      annulerGeocodage();
       saisie.value = '';
       if (repere) { m.removeLayer(repere); repere = null; }
       return;
@@ -595,7 +613,16 @@ function selecteurLieu(zone, saisie, champsGeo) {
   };
   if (depart) poser({ lat: depart[0], lng: depart[1] }, false);
   m.on('click', e => poser(e.latlng));
-  zone.append(rechercheLieu(m, p => poser(p)));
+  zone.append(rechercheLieu(m, (p, resultat) => {
+    if (resultat.paysEntier) {
+      poser(p, false);
+      if (champsGeo.pays) champsGeo.pays.value = resultat.pays;
+      if (champsGeo.region) champsGeo.region.value = '';
+      if (champsGeo.departement) champsGeo.departement.value = '';
+    } else {
+      poser(p);
+    }
+  }));
   setTimeout(() => m.invalidateSize(), 50);
   return { attendreGeocodage: () => adresseEnAttente, definirPosition };
 }
@@ -616,6 +643,7 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       const saisie = el('input', { name: c.name, type: 'hidden', value: c.value || '' });
       apres.push(form => {
         selecteursLieu[c.name] = selecteurLieu(zone, saisie, {
+          pays: c.paysField ? form.elements[c.paysField] : null,
           region: c.regionField ? form.elements[c.regionField] : null,
           departement: c.departementField ? form.elements[c.departementField] : null
         });
@@ -629,6 +657,15 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
         el('span', { class: 'libelle-champ', textContent: c.label }),
         el('p', { class: 'meta', textContent: 'Jusqu’à 4 photos. La première est affichée dans la liste.' }),
         controle.element);
+    }
+    if (c.type === 'multi-checkbox') {
+      const selection = new Set(Array.isArray(c.value) ? c.value : []);
+      const choix = el('div', { class: 'choix-multiples' },
+        ...c.options.map(option => el('label', { class: 'case' },
+          el('input', { type: 'checkbox', name: c.name, value: option, checked: selection.has(option) }),
+          option)));
+      return el('fieldset', { class: 'form-field choix-multiples-champ' },
+        el('legend', { class: 'libelle-champ', textContent: c.label }), choix);
     }
     const champ = c.type === 'textarea'
         ? el('textarea', { name: c.name, rows: 4, maxlength: c.maxlength, required: c.required,
@@ -669,8 +706,10 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
       if (lieux.length) await Promise.all(lieux.map(lieu => lieu.attendreGeocodage()));
       await Promise.all(Object.values(champsPhotos).map(champ => champ.attendre()));
       const regionSaisie = form.elements.region;
-      if (regionSaisie && regionSaisie.value.trim()
-          && !regionParNom.has(normRegion(regionSaisie.value.trim())) && form.elements.departement) {
+      const paysSaisi = form.elements.pays;
+      if (regionSaisie && form.elements.departement
+          && ((paysSaisi && paysSaisi.value.trim() && !regionSaisie.value.trim())
+            || (regionSaisie.value.trim() && !regionParNom.has(normRegion(regionSaisie.value.trim()))))) {
         form.elements.departement.value = '';
       }
       const d = {};
@@ -678,6 +717,8 @@ function formulaire(titre, champs, valider, ok, libelle = 'Valider', aide = '') 
         if (!c.name) return;
         if (c.type === 'photos') {
           d[c.name] = champsPhotos[c.name].valeur();
+        } else if (c.type === 'multi-checkbox') {
+          d[c.name] = [...form.querySelectorAll('input[name="' + c.name + '"]:checked')].map(input => input.value);
         } else {
           const f = form.elements[c.name];
           if (c.name === 'departement' && f.value.trim() && !departementCanonique(f.value)) {
@@ -737,10 +778,12 @@ function contacter(t) {
 function modifier(t) {
   const champs = [
     { type: 'section', label: 'Informations générales du topo' },
+    { name: 'activites', label: 'Activités du topo', type: 'multi-checkbox', options: ACTIVITES, value: t.activites },
     { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu, département ou région', type: 'lieu',
-      value: t.position, regionField: 'region', departementField: 'departement' },
+      value: t.position, paysField: 'pays', regionField: 'region', departementField: 'departement' },
+    { name: 'pays', label: 'Pays (laisser la région vide pour un topo couvrant tout le pays)', value: t.pays, maxlength: 80 },
     { name: 'region', label: 'Région (saisie libre à l’étranger)', value: t.region, list: 'dlRegions', maxlength: 80 },
-    { name: 'departement', label: 'Département (laisser vide pour une région étrangère ou une région entière)', value: t.departement, list: 'dlDeps', maxlength: 80 },
+    { name: 'departement', label: 'Département (laisser vide si non applicable)', value: t.departement, list: 'dlDeps', maxlength: 80 },
     { name: 'description', label: 'Description du topo', type: 'textarea', value: t.description, maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition', value: t.edition, maxlength: 80, autofocus: true },
@@ -749,8 +792,8 @@ function modifier(t) {
     { name: 'photos', label: 'Photos de mon exemplaire', type: 'photos', value: t.photos }
   ];
   formulaire('Modifier « ' + t.titre + ' »', champs,
-    d => api('modifier', { id: t.id, ...d }), 'Topo modifié. La description, la région et le département sont partagés par tous les exemplaires de ce topo.', 'Enregistrer',
-    'La description, la région, le département et le point sont partagés par tous les exemplaires de ce topo.');
+    d => api('modifier', { id: t.id, ...d }),     'Topo modifié. La description, le pays, la région et le département sont partagés par tous les exemplaires de ce topo.', 'Enregistrer',
+    'La description, le pays, la région, le département et le point sont partagés par tous les exemplaires de ce topo.');
 }
 
 function retirer(t) {
@@ -792,6 +835,8 @@ function ouvrirGaleriePhotos(t) {
 function ajouter() {
   let topoAutoRempli = false;
   const effacerTopoAutoRempli = form => {
+    [...form.querySelectorAll('input[name="activites"]')].forEach(input => { input.checked = false; });
+    form.elements.pays.value = '';
     form.elements.region.value = '';
     form.elements.departement.value = '';
     form.elements.description.value = '';
@@ -800,6 +845,7 @@ function ajouter() {
   };
   const champs = [
     { type: 'section', label: 'Informations générales du topo' },
+    { name: 'activites', label: 'Activités du topo', type: 'multi-checkbox', options: ACTIVITES },
     { name: 'titre', label: 'Titre du topo', required: true, list: 'dlTitres', maxlength: 150,
       onChange: (form, champ) => {
         const titre = norm(champ.value.trim());
@@ -811,10 +857,14 @@ function ajouter() {
         }
         if (uniques.length > 1) {
           if (topoAutoRempli) effacerTopoAutoRempli(form);
-          toast('Plusieurs topos portent ce titre. Choisis la région et le département manuellement.', true);
+          toast('Plusieurs topos portent ce titre. Choisis le pays, la région et le département manuellement.', true);
           return;
         }
         const topo = uniques[0];
+        [...form.querySelectorAll('input[name="activites"]')].forEach(input => {
+          input.checked = (topo.activites || []).includes(input.value);
+        });
+        form.elements.pays.value = topo.pays || '';
         form.elements.region.value = topo.region || '';
         form.elements.departement.value = departementAffiche(topo.departement);
         form.elements.description.value = topo.description || '';
@@ -822,9 +872,10 @@ function ajouter() {
         topoAutoRempli = true;
       } },
     { name: 'position', label: 'Lieu du topo : clique sur la carte ou cherche un lieu', type: 'lieu',
-      regionField: 'region', departementField: 'departement' },
+      paysField: 'pays', regionField: 'region', departementField: 'departement' },
+    { name: 'pays', label: 'Pays (laisser la région vide pour un topo couvrant tout le pays)', maxlength: 80 },
     { name: 'region', label: 'Région (saisie libre à l’étranger)', list: 'dlRegions', maxlength: 80 },
-    { name: 'departement', label: 'Département (laisser vide pour une région étrangère ou une région entière)', list: 'dlDeps', maxlength: 80 },
+    { name: 'departement', label: 'Département (laisser vide si non applicable)', list: 'dlDeps', maxlength: 80 },
     { name: 'description', label: 'Description du topo', type: 'textarea', maxlength: 1500 },
     { type: 'section', label: 'Mon exemplaire' },
     { name: 'edition', label: 'Édition et/ou Auteur', maxlength: 80 },
@@ -867,13 +918,18 @@ async function configurerClub() {
 
   const email = el('input', { type: 'email', required: true, maxlength: 254, value: parametres.emailClub });
   const duree = el('input', { type: 'number', required: true, min: 1, max: 365, step: 1, value: parametres.dureeMax });
+  const activites = el('textarea', { required: true, rows: 8, maxlength: 1600,
+    textContent: (parametres.activites || ACTIVITES).join('\n'),
+    'aria-describedby': 'aide-activites' });
   const enregistrer = el('button', { type: 'submit', class: 'btn', textContent: 'Enregistrer' });
   const dlg = $('dlg');
   const form = el('form', {},
     el('h2', { textContent: 'Paramètres du club' }),
-    el('p', { class: 'doux', textContent: 'Ces paramètres s’appliquent aux emprunts, aux prolongations et aux notifications du club.' }),
+    el('p', { class: 'doux', textContent: 'Ces paramètres règlent les emprunts, les notifications du club et les activités proposées pour les topos.' }),
     el('label', {}, 'Adresse e-mail du club', email),
     el('label', {}, 'Durée maximale d’emprunt (jours)', duree),
+    el('label', {}, 'Activités proposées pour les topos', activites),
+    el('p', { id: 'aide-activites', class: 'doux', textContent: 'Une activité par ligne. Les activités déjà utilisées par un topo ne peuvent pas être supprimées.' }),
     el('div', { class: 'actions' },
       el('button', { type: 'button', class: 'btn sec', textContent: 'Annuler', onclick: () => dlg.close() }),
       enregistrer));
@@ -883,8 +939,14 @@ async function configurerClub() {
     enregistrer.disabled = true;
     enregistrer.textContent = 'Enregistrement…';
     try {
-      const resultat = await api('modifierParametres', { emailClub: email.value.trim(), dureeMax: Number(duree.value) });
+      const listeActivites = activites.value.split(/\r?\n/).map(activite => activite.trim()).filter(Boolean);
+      const resultat = await api('modifierParametres', {
+        emailClub: email.value.trim(),
+        dureeMax: Number(duree.value),
+        activites: listeActivites
+      });
       config = resultat.config;
+      ACTIVITES = config.activites || ACTIVITES;
       dlg.close();
       toast('Paramètres enregistrés.');
     } catch (err) {
@@ -937,6 +999,7 @@ function bloc(exs) {
   const t = exs[0];
   return el('article', { class: 'topo' + (sel === t.idTopo ? ' choisi' : ''), 'data-topo': t.idTopo, onclick: () => centrer(t) },
     el('h4', { textContent: t.titre }),
+    t.activites && t.activites.length && el('p', { class: 'meta activites-topo', textContent: 'Activités : ' + t.activites.join(', ') }),
     t.description && el('div', { class: 'description' },
       el('p', { class: 'description-texte', textContent: t.description }),
       el('button', { type: 'button', class: 'lien description-toggle', textContent: 'Voir plus', hidden: true,
@@ -952,7 +1015,7 @@ function bloc(exs) {
 function filtres() {
   const q = norm($('q').value);
   return topos
-    .filter(t => norm([t.titre, t.description, t.region, departementAffiche(t.departement), t.proprietaire].join(' ')).includes(q))
+    .filter(t => norm([t.titre, t.description, t.activites && t.activites.join(' '), t.pays, t.region, departementAffiche(t.departement), t.proprietaire].join(' ')).includes(q))
     .filter(t => !$('fDispo').checked || t.disponible)
     .filter(t => !$('fMes').checked || t.estProprietaire || t.empruntParMoi || t.maPosition);
 }
@@ -966,17 +1029,41 @@ function afficherListe() {
       : 'Aucun topo pour l’instant. Ajoute le premier avec « Ajouter un topo ».' }));
     return;
   }
-  const R = {};
+  const P = Object.create(null);
   liste.forEach(t => {
-    const reg = (R[t.region || 'Sans région'] = R[t.region || 'Sans région'] || {});
-    const dep = (reg[t.departement || ''] = reg[t.departement || ''] || {});
+    const pays = P[t.pays || ''] = P[t.pays || ''] || Object.create(null);
+    const reg = pays[t.region || ''] = pays[t.region || ''] || Object.create(null);
+    const dep = reg[t.departement || ''] = reg[t.departement || ''] || Object.create(null);
     (dep[t.idTopo] = dep[t.idTopo] || []).push(t);
   });
-  $('liste').replaceChildren(...Object.keys(R).sort(tri).map(reg =>
-    el('section', {}, el('h2', { textContent: reg }),
-      Object.keys(R[reg]).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b)).map(dep =>
-        el('div', {}, el('h3', { textContent: dep ? departementAffiche(dep) : 'Région entière' }),
-          Object.values(R[reg][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc))))));
+  const sectionsRegion = (pays, regions) => Object.keys(regions)
+    .sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b))
+    .map(region => {
+      const titreRegion = region || (pays ? 'Pays entier' : 'Sans région');
+      const deps = Object.keys(regions[region]).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b));
+      if (pays && !region) {
+        return el('section', {}, el('h3', { textContent: titreRegion }),
+          ...deps.flatMap(dep => [
+            dep && el('h4', { textContent: departementAffiche(dep) }),
+            ...Object.values(regions[region][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc)
+          ]));
+      }
+      const contenus = deps.map(dep => {
+        const titreDep = dep ? departementAffiche(dep)
+          : 'Région entière';
+        const titreNiveau = pays ? 'h4' : 'h3';
+        return el('div', {}, el(titreNiveau, { textContent: titreDep }),
+          Object.values(regions[region][dep]).sort((a, b) => tri(a[0].titre, b[0].titre)).map(bloc));
+      });
+      return pays
+        ? el('section', {}, el('h3', { textContent: titreRegion }), contenus)
+        : el('section', {}, el('h2', { textContent: titreRegion }), contenus);
+    });
+  const groupes = Object.keys(P).sort((a, b) => a === '' ? -1 : b === '' ? 1 : tri(a, b))
+    .flatMap(pays => pays
+      ? [el('section', {}, el('h2', { textContent: pays }), sectionsRegion(pays, P[pays]))]
+      : sectionsRegion('', P[pays]));
+  $('liste').replaceChildren(...groupes);
   $('liste').querySelectorAll('.description').forEach(description => {
     const texte = description.querySelector('.description-texte');
     if (texte.scrollHeight > texte.clientHeight + 1) {
@@ -1083,6 +1170,7 @@ async function charger() {
 // ---------- Connexion ----------
 async function entrer(r) {
   config = r.config || config;
+  ACTIVITES = config.activites || ACTIVITES;
   admin = !!r.admin;
   $('who').textContent = 'Bonjour ' + r.prenom;
   $('btnParametres').hidden = !admin;

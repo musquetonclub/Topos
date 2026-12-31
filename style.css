@@ -18,6 +18,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px soli
 .obligatoire{color:var(--ko);font-weight:700;margin-left:.15rem}
 .form-field{margin-top:.8rem}
 .form-field>label{margin:0}
+.choix-multiples-champ{min-width:0;border:0;padding:0}
+.choix-multiples{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:0 .8rem}
+.choix-multiples label.case{margin:.45rem 0 0}
 label.case{display:flex;align-items:center;gap:.5rem;margin:.8rem 0 0}
 .barre label.case{margin:0;white-space:nowrap}
 label.case input{width:1.2rem;height:1.2rem;min-height:0}
