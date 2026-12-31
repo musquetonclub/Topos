@@ -104,6 +104,16 @@ dialog{width:min(94vw,30rem);max-height:92vh;max-height:calc(100dvh - 1rem - env
 dialog h2{color:var(--bleu);margin-bottom:.3rem}
 dialog::backdrop{background:rgba(10,20,45,.55)}
 dialog .actions{justify-content:flex-end}
+.editeur-photo-dialogue{width:min(94vw,42rem)}
+.editeur-photo-scene{position:relative;width:fit-content;max-width:100%;margin:.7rem auto;touch-action:none;user-select:none}
+.editeur-photo-scene canvas{display:block;width:auto;height:auto;max-width:100%;max-height:52vh}
+.editeur-photo-cadre{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.48);cursor:move}
+.poignee-recadrage{position:absolute;width:1rem;height:1rem;background:#fff;border:2px solid var(--bleu);border-radius:50%;touch-action:none}
+.poignee-recadrage.haut-gauche{top:-.5rem;left:-.5rem;cursor:nwse-resize}
+.poignee-recadrage.haut-droite{top:-.5rem;right:-.5rem;cursor:nesw-resize}
+.poignee-recadrage.bas-gauche{bottom:-.5rem;left:-.5rem;cursor:nesw-resize}
+.poignee-recadrage.bas-droite{bottom:-.5rem;right:-.5rem;cursor:nwse-resize}
+.editeur-photo-actions{justify-content:center}
 #toast{position:fixed;left:50%;bottom:4.5rem;transform:translateX(-50%);max-width:90vw;background:var(--bleu);color:#fff;padding:.7rem 1rem;border-radius:8px;display:none;z-index:2000}
 #toast.show{display:block}#toast.err{background:var(--ko)}
 .onglets{display:none}

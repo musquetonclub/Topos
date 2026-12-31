@@ -207,9 +207,11 @@ async function lireFichierPhoto(fichier) {
   }
   contexte.drawImage(image.image || image, 0, 0, canvas.width, canvas.height);
   image.close();
+  const editee = await ouvrirEditeurPhoto(canvas);
+  if (!editee) return null;
   let blob;
   for (const qualite of [.82, .7, .58]) {
-    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', qualite));
+    blob = await new Promise(resolve => editee.toBlob(resolve, 'image/jpeg', qualite));
     if (blob && blob.size <= 1200000) break;
   }
   if (!blob || blob.size > 1200000) throw new Error('Cette photo reste trop volumineuse après compression.');
@@ -220,6 +222,122 @@ async function lireFichierPhoto(fichier) {
     lecteur.readAsDataURL(blob);
   });
   return { data, mimeType: 'image/jpeg', name: fichier.name, previewUrl: URL.createObjectURL(blob) };
+}
+
+function ouvrirEditeurPhoto(source) {
+  return new Promise(resolve => {
+    const dialogue = el('dialog', { class: 'editeur-photo-dialogue' });
+    const canevas = document.createElement('canvas');
+    canevas.width = source.width;
+    canevas.height = source.height;
+    canevas.getContext('2d').drawImage(source, 0, 0);
+    let recadrage = { x: 0, y: 0, largeur: 1, hauteur: 1 };
+    let resultat = null;
+    let glissement = null;
+    const scene = el('div', { class: 'editeur-photo-scene' }, canevas);
+    const cadre = el('div', { class: 'editeur-photo-cadre', role: 'group',
+      'aria-label': 'Cadre de recadrage' });
+    const poignees = [];
+    for (const position of ['haut-gauche', 'haut-droite', 'bas-gauche', 'bas-droite']) {
+      poignees.push(el('span', { class: 'poignee-recadrage ' + position, 'data-poignee': position,
+        'aria-hidden': 'true' }));
+    }
+    cadre.append(...poignees);
+    scene.append(cadre);
+    const aide = el('p', { class: 'doux', textContent: 'Déplace le cadre pour le positionner et fais glisser ses coins pour le redimensionner.' });
+    const mettreAJourCadre = () => {
+      cadre.style.left = (recadrage.x * 100) + '%';
+      cadre.style.top = (recadrage.y * 100) + '%';
+      cadre.style.width = (recadrage.largeur * 100) + '%';
+      cadre.style.height = (recadrage.hauteur * 100) + '%';
+    };
+    const boutonTourner = el('button', { type: 'button', class: 'btn petit sec',
+      textContent: 'Tourner de 90°', onclick: () => {
+        const tourne = document.createElement('canvas');
+        tourne.width = canevas.height;
+        tourne.height = canevas.width;
+        const contexte = tourne.getContext('2d');
+        contexte.translate(tourne.width, 0);
+        contexte.rotate(Math.PI / 2);
+        contexte.drawImage(canevas, 0, 0);
+        canevas.width = tourne.width;
+        canevas.height = tourne.height;
+        canevas.getContext('2d').drawImage(tourne, 0, 0);
+        recadrage = { x: 0, y: 0, largeur: 1, hauteur: 1 };
+        requestAnimationFrame(mettreAJourCadre);
+      } });
+    dialogue.append(
+      el('h2', { textContent: 'Modifier la photo' }),
+      aide,
+      scene,
+      el('div', { class: 'photos-actions editeur-photo-actions' }, boutonTourner),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'btn sec', textContent: 'Annuler',
+          onclick: () => dialogue.close() }),
+        el('button', { type: 'button', class: 'btn', textContent: 'Utiliser cette photo',
+          onclick: () => {
+            const x = Math.max(0, Math.round(recadrage.x * canevas.width));
+            const y = Math.max(0, Math.round(recadrage.y * canevas.height));
+            const largeur = Math.max(1, Math.min(canevas.width - x, Math.round(recadrage.largeur * canevas.width)));
+            const hauteur = Math.max(1, Math.min(canevas.height - y, Math.round(recadrage.hauteur * canevas.height)));
+            resultat = document.createElement('canvas');
+            resultat.width = largeur;
+            resultat.height = hauteur;
+            resultat.getContext('2d').drawImage(canevas, x, y, largeur, hauteur, 0, 0, largeur, hauteur);
+            dialogue.close();
+          } })));
+    scene.addEventListener('pointerdown', e => {
+      if (e.target !== cadre && !cadre.contains(e.target)) return;
+      const bounds = scene.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width));
+      const y = Math.max(0, Math.min(1, (e.clientY - bounds.top) / bounds.height));
+      const poignee = e.target.dataset.poignee;
+      glissement = { x, y, initial: { ...recadrage }, poignee: poignee || '' };
+      scene.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    scene.addEventListener('pointermove', e => {
+      if (!glissement) return;
+      const bounds = scene.getBoundingClientRect();
+      const dx = (e.clientX - (bounds.left + glissement.x * bounds.width)) / bounds.width;
+      const dy = (e.clientY - (bounds.top + glissement.y * bounds.height)) / bounds.height;
+      const initial = glissement.initial;
+      if (!glissement.poignee) {
+        recadrage.x = Math.max(0, Math.min(1 - initial.largeur, initial.x + dx));
+        recadrage.y = Math.max(0, Math.min(1 - initial.hauteur, initial.y + dy));
+      } else {
+        const gauche = glissement.poignee.includes('gauche');
+        const haut = glissement.poignee.startsWith('haut');
+        const minX = Math.min(.08, initial.largeur);
+        const minY = Math.min(.08, initial.hauteur);
+        const gaucheInitiale = initial.x;
+        const droiteInitiale = initial.x + initial.largeur;
+        const hautInitial = initial.y;
+        const basInitial = initial.y + initial.hauteur;
+        let gaucheCadre = gauche ? gaucheInitiale + dx : gaucheInitiale;
+        let droiteCadre = gauche ? droiteInitiale : droiteInitiale + dx;
+        let hautCadre = haut ? hautInitial + dy : hautInitial;
+        let basCadre = haut ? basInitial : basInitial + dy;
+        gaucheCadre = Math.max(0, Math.min(gaucheCadre, droiteCadre - minX));
+        droiteCadre = Math.min(1, Math.max(droiteCadre, gaucheCadre + minX));
+        hautCadre = Math.max(0, Math.min(hautCadre, basCadre - minY));
+        basCadre = Math.min(1, Math.max(basCadre, hautCadre + minY));
+        recadrage = { x: gaucheCadre, y: hautCadre,
+          largeur: droiteCadre - gaucheCadre, hauteur: basCadre - hautCadre };
+      }
+      mettreAJourCadre();
+    });
+    const terminerGlissement = () => { glissement = null; };
+    scene.addEventListener('pointerup', terminerGlissement);
+    scene.addEventListener('pointercancel', terminerGlissement);
+    dialogue.addEventListener('close', () => {
+      dialogue.remove();
+      resolve(resultat);
+    }, { once: true });
+    document.body.append(dialogue);
+    dialogue.showModal();
+    requestAnimationFrame(mettreAJourCadre);
+  });
 }
 
 function chargerPhoto(id) {
@@ -255,6 +373,21 @@ function champPhotos(valeurs) {
           el('input', { type: 'radio', name: 'photoPrincipale', checked: index === 0,
             onchange: () => { photos.unshift(photos.splice(index, 1)[0]); dessiner(); } }),
           'Principale'),
+        el('button', { type: 'button', class: 'btn petit sec', textContent: 'Modifier',
+          onclick: async () => {
+            try {
+              const url = photo.previewUrl || await chargerPhoto(photo.id);
+              const reponse = await fetch(url);
+              if (!reponse.ok) throw new Error('Impossible de charger cette photo.');
+              const blob = await reponse.blob();
+              const fichier = new File([blob], photo.name || 'photo.jpg', { type: blob.type || 'image/jpeg' });
+              const modifiee = await lireFichierPhoto(fichier);
+              if (!modifiee) return;
+              if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
+              photos[index] = modifiee;
+              dessiner();
+            } catch (e) { toast(e.message || 'Impossible de modifier cette photo.', true); }
+          } }),
         el('button', { type: 'button', class: 'btn petit sec danger', textContent: 'Supprimer',
           onclick: () => {
             const retiree = photos.splice(index, 1)[0];
@@ -269,10 +402,20 @@ function champPhotos(valeurs) {
     const selection = [...fichiers];
     if (photos.length + selectionEnCours + selection.length > 4) return toast('Tu peux ajouter au maximum 4 photos.', true);
     selectionEnCours += selection.length;
-    const traitement = Promise.all(selection.map(lireFichierPhoto)).then(nouvelles => {
+    const traitement = (async () => {
+      const nouvelles = [];
+      try {
+        for (const fichier of selection) {
+          const nouvelle = await lireFichierPhoto(fichier);
+          if (nouvelle) nouvelles.push(nouvelle);
+        }
+      } catch (e) {
+        nouvelles.forEach(photo => URL.revokeObjectURL(photo.previewUrl));
+        throw e;
+      }
       photos.push(...nouvelles);
       dessiner();
-    }).catch(e => {
+    })().catch(e => {
       toast(e.message, true);
       throw e;
     }).finally(() => {
